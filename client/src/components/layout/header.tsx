@@ -35,8 +35,12 @@ export default function Header() {
         <div className="flex h-16 items-center justify-between">
           <div className="flex items-center space-x-8">
             {/* Logo */}
-            <Link href="/" className="flex items-center space-x-2" data-testid="link-home">
-              <Home className="h-6 w-6 text-primary" />
+            <Link href="/" className="flex items-center space-x-3" data-testid="link-home">
+              <img 
+                src="/attached_assets/BAC38B7A-8C2A-46A1-86A4-15C9DE99C290_L0_001_1756087929_transformed_1757515904410.png" 
+                alt="Maison Racette Logo" 
+                className="h-10 w-10 object-contain"
+              />
               <span className="font-display text-xl font-semibold text-foreground">
                 Maison Racette
               </span>

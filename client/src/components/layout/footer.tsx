@@ -103,8 +103,12 @@ export default function Footer() {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid md:grid-cols-4 gap-8 mb-8">
             <div className="md:col-span-2">
-              <div className="flex items-center space-x-2 mb-4">
-                <Home className="h-6 w-6 text-primary" />
+              <div className="flex items-center space-x-3 mb-4">
+                <img 
+                  src="/attached_assets/BAC38B7A-8C2A-46A1-86A4-15C9DE99C290_L0_001_1756087929_transformed_1757515904410.png" 
+                  alt="Maison Racette Logo" 
+                  className="h-8 w-8 object-contain"
+                />
                 <span className="font-display text-xl font-semibold">Maison Racette</span>
               </div>
               <p className="text-gray-300 mb-4 max-w-md">
