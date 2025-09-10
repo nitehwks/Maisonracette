@@ -1,0 +1,55 @@
+import { Switch, Route } from "wouter";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import NotFound from "@/pages/not-found";
+import Home from "@/pages/home";
+import Marketplace from "@/pages/marketplace";
+import RacetteCollection from "@/pages/racette-collection";
+import Community from "@/pages/community";
+import Join from "@/pages/join";
+import About from "@/pages/about";
+import Product from "@/pages/product";
+import Seller from "@/pages/seller";
+import Contact from "@/pages/contact";
+import FAQ from "@/pages/faq";
+import Header from "@/components/layout/header";
+import Footer from "@/components/layout/footer";
+
+function Router() {
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header />
+      <main className="flex-1">
+        <Switch>
+          <Route path="/" component={Home} />
+          <Route path="/marketplace" component={Marketplace} />
+          <Route path="/racette-collection" component={RacetteCollection} />
+          <Route path="/community" component={Community} />
+          <Route path="/join" component={Join} />
+          <Route path="/about" component={About} />
+          <Route path="/product/:id" component={Product} />
+          <Route path="/seller/:id" component={Seller} />
+          <Route path="/contact" component={Contact} />
+          <Route path="/faq" component={FAQ} />
+          <Route component={NotFound} />
+        </Switch>
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Router />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;
