@@ -5,6 +5,7 @@
 @tailwind utilities;
 
 :root {
+  /* Classic Traditional Elegant Colors */
   --background: hsl(45, 20%, 96%);
   --foreground: hsl(220, 15%, 15%);
   --card: hsl(0, 0%, 100%);
