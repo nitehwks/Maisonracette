@@ -105,7 +105,7 @@ export default function Footer() {
             <div className="md:col-span-2">
               <div className="flex items-center space-x-3 mb-4">
                 <img 
-                  src="/attached_assets/BAC38B7A-8C2A-46A1-86A4-15C9DE99C290_L0_001_1756087929_transformed_1757515904410.png" 
+                  src="/logo.png" 
                   alt="Maison Racette Logo" 
                   className="h-8 w-8 object-contain"
                 />

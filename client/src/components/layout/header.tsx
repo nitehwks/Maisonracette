@@ -37,7 +37,7 @@ export default function Header() {
             {/* Logo */}
             <Link href="/" className="flex items-center space-x-4" data-testid="link-home">
               <img 
-                src="/attached_assets/BAC38B7A-8C2A-46A1-86A4-15C9DE99C290_L0_001_1756087929_transformed_1757515904410.png" 
+                src="/logo.png" 
                 alt="Maison Racette Logo" 
                 className="h-12 w-12 object-contain"
               />
