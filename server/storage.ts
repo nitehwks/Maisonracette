@@ -305,7 +305,16 @@ export class MemStorage implements IStorage {
 
   async createSeller(insertSeller: InsertSeller): Promise<Seller> {
     const id = randomUUID();
-    const seller: Seller = { ...insertSeller, id, createdAt: new Date() };
+    const seller: Seller = { 
+      ...insertSeller, 
+      id, 
+      createdAt: new Date(),
+      status: insertSeller.status || "pending",
+      bio: insertSeller.bio || null,
+      profileImage: insertSeller.profileImage || null,
+      bannerImage: insertSeller.bannerImage || null,
+      socialLinks: insertSeller.socialLinks || null
+    };
     this.sellers.set(id, seller);
     return seller;
   }
@@ -334,7 +343,12 @@ export class MemStorage implements IStorage {
 
   async createCategory(insertCategory: InsertCategory): Promise<Category> {
     const id = randomUUID();
-    const category: Category = { ...insertCategory, id };
+    const category: Category = { 
+      ...insertCategory, 
+      id,
+      description: insertCategory.description || null,
+      icon: insertCategory.icon || null
+    };
     this.categories.set(id, category);
     return category;
   }
@@ -404,7 +418,19 @@ export class MemStorage implements IStorage {
 
   async createProduct(insertProduct: InsertProduct): Promise<Product> {
     const id = randomUUID();
-    const product: Product = { ...insertProduct, id, createdAt: new Date() };
+    const product: Product = { 
+      ...insertProduct, 
+      id, 
+      createdAt: new Date(),
+      description: insertProduct.description || null,
+      featured: insertProduct.featured || null,
+      sellerId: insertProduct.sellerId || null,
+      categoryId: insertProduct.categoryId || null,
+      images: Array.isArray(insertProduct.images) ? insertProduct.images : null,
+      isDigital: insertProduct.isDigital || null,
+      isRacetteCollection: insertProduct.isRacetteCollection || null,
+      inStock: insertProduct.inStock || null
+    };
     this.products.set(id, product);
     return product;
   }
@@ -447,7 +473,14 @@ export class MemStorage implements IStorage {
 
   async createBlogPost(insertPost: InsertBlogPost): Promise<BlogPost> {
     const id = randomUUID();
-    const post: BlogPost = { ...insertPost, id, createdAt: new Date() };
+    const post: BlogPost = { 
+      ...insertPost, 
+      id, 
+      createdAt: new Date(),
+      excerpt: insertPost.excerpt || null,
+      image: insertPost.image || null,
+      published: insertPost.published || false
+    };
     this.blogPosts.set(id, post);
     return post;
   }
@@ -476,13 +509,19 @@ export class MemStorage implements IStorage {
     );
 
     if (existingItem) {
-      existingItem.quantity += insertItem.quantity;
+      existingItem.quantity += insertItem.quantity || 1;
       this.cartItems.set(existingItem.id, existingItem);
       return existingItem;
     }
 
     const id = randomUUID();
-    const item: CartItem = { ...insertItem, id, createdAt: new Date() };
+    const item: CartItem = { 
+      ...insertItem, 
+      id, 
+      createdAt: new Date(),
+      productId: insertItem.productId || null,
+      quantity: insertItem.quantity || 1
+    };
     this.cartItems.set(id, item);
     return item;
   }
@@ -521,7 +560,9 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const application: SellerApplication = { 
       ...insertApplication, 
-      id, 
+      id,
+      message: insertApplication.message || null,
+      sampleImages: Array.isArray(insertApplication.sampleImages) ? insertApplication.sampleImages : null, 
       status: "pending",
       createdAt: new Date() 
     };

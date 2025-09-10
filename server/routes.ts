@@ -33,7 +33,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { category, seller, search, featured, racette } = req.query;
       
-      let products;
+      let products: any[] = [];
       if (featured === "true") {
         products = await storage.getFeaturedProducts();
       } else if (racette === "true") {
