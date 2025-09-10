@@ -17,7 +17,7 @@ export default function Header() {
     queryKey: ["/api/cart"],
   });
 
-  const cartItemCount = cartItems.reduce((total: number, item: any) => total + item.quantity, 0);
+  const cartItemCount = Array.isArray(cartItems) ? cartItems.reduce((total: number, item: any) => total + item.quantity, 0) : 0;
 
   const navigation = [
     { name: "Marketplace", href: "/marketplace" },
