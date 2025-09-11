@@ -13,7 +13,9 @@ import {
   insertBlogPostSchema, 
   insertCartItemSchema,
   insertSellerApplicationSchema,
-  insertNewsletterSubscriberSchema
+  insertNewsletterSubscriberSchema,
+  upsertUserSchema,
+  updatePaymentInfoSchema
 } from "@shared/schema";
 import { 
   calculatePlatformFee,
@@ -47,6 +49,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+  
+  // User profile update routes
+  app.patch('/api/user/profile', isAuthenticated, async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const updates = req.body;
+      
+      // Validate the update data using the upsert schema (partial)
+      const profileSchema = upsertUserSchema.partial();
+      const validatedUpdates = profileSchema.parse(updates);
+      
+      // Remove fields that shouldn't be updated via profile endpoint
+      const { id, role, ...allowedUpdates } = validatedUpdates;
+      
+      const updatedUser = await storage.updateUser(user.id, allowedUpdates);
+      
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      res.json(updatedUser);
+    } catch (error: any) {
+      console.error("Error updating user profile:", error);
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  app.patch('/api/user/payment-info', isAuthenticated, async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const updates = req.body;
+      
+      // Validate the update data using the payment schema
+      const validatedUpdates = updatePaymentInfoSchema.parse(updates);
+      
+      const updatedUser = await storage.updateUser(user.id, validatedUpdates);
+      
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      res.json(updatedUser);
+    } catch (error: any) {
+      console.error("Error updating payment info:", error);
+      res.status(400).json({ error: error.message });
     }
   });
   

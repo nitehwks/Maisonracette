@@ -189,10 +189,27 @@ export const insertPayoutSchema = createInsertSchema(payouts).omit({ id: true, c
 export const insertPlatformFeeSchema = createInsertSchema(platformFees).omit({ id: true, createdAt: true });
 export const insertSiteBankAccountSchema = createInsertSchema(siteBankAccount).omit({ id: true, createdAt: true, updatedAt: true });
 
+// Additional schemas for account settings
+export const updateProfileSchema = z.object({
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  email: z.string().email().optional(),
+  profileImageUrl: z.string().url().optional().or(z.literal("")),
+});
+
+export const updatePaymentInfoSchema = z.object({
+  stripeAccountId: z.string().optional(),
+  paypalMerchantId: z.string().optional(),
+  bankAccountId: z.string().optional(),
+  cryptoWalletAddress: z.string().optional(),
+});
+
 // Types for authentication
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type UpsertUser = z.infer<typeof upsertUserSchema>; // For Replit Auth
+export type UpdateProfile = z.infer<typeof updateProfileSchema>;
+export type UpdatePaymentInfo = z.infer<typeof updatePaymentInfoSchema>;
 export type Seller = typeof sellers.$inferSelect;
 export type InsertSeller = z.infer<typeof insertSellerSchema>;
 export type Category = typeof categories.$inferSelect;
