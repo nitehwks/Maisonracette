@@ -294,18 +294,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Get session ID for cart operations
   const getSessionId = (req: any) => {
-    console.log('Cart Debug - Session object:', {
-      sessionExists: !!req.session,
-      sessionId: req.session?.id,
-      sessionData: JSON.stringify(req.session || {}),
-      cookies: req.headers.cookie
-    });
-    
     if (!req.session.id) {
       req.session.id = Math.random().toString(36).substring(2);
-      console.log('Cart Debug - Created new session ID:', req.session.id);
-    } else {
-      console.log('Cart Debug - Using existing session ID:', req.session.id);
+      // Mark session as modified to ensure it gets saved
+      req.session.save((err: any) => {
+        if (err) console.error('Session save error:', err);
+      });
     }
     return req.session.id;
   };
@@ -858,22 +852,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/cart", async (req, res) => {
     try {
       const sessionId = getSessionId(req);
-      console.log('Cart Debug - POST /api/cart - sessionId:', sessionId, 'productId:', req.body.productId);
       const validation = insertCartItemSchema.safeParse({
         ...req.body,
         sessionId
       });
       
       if (!validation.success) {
-        console.log('Cart Debug - Validation failed:', validation.error);
         return res.status(400).json({ message: "Invalid cart item data" });
       }
 
       const item = await storage.addToCart(validation.data);
-      console.log('Cart Debug - Added item:', item, 'for session:', sessionId);
       res.json(item);
     } catch (error) {
-      console.error('Cart Debug - POST /api/cart error:', error);
       res.status(500).json({ message: "Failed to add item to cart" });
     }
   });
