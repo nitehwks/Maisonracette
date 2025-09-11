@@ -18,6 +18,7 @@ import Dashboard from "@/pages/dashboard";
 import AccountSettings from "@/pages/account-settings";
 import ManageProducts from "@/pages/manage-products";
 import ManageStores from "@/pages/manage-stores";
+import ManageSubscriptions from "@/pages/manage-subscriptions";
 import Checkout from "@/pages/checkout";
 import Header from "@/components/layout/header";
 import Footer from "@/components/layout/footer";
@@ -42,6 +43,7 @@ function Router() {
           <Route path="/account-settings" component={AccountSettings} />
           <Route path="/manage-products" component={ManageProducts} />
           <Route path="/manage-stores" component={ManageStores} />
+          <Route path="/manage-subscriptions" component={ManageSubscriptions} />
           <Route path="/checkout" component={Checkout} />
           <Route component={NotFound} />
         </Switch>

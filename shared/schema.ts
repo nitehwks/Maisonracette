@@ -311,3 +311,11 @@ export type CartItemWithProduct = CartItem & { product: ProductWithSeller };
 export type OrderWithItems = Order & { items: (OrderItem & { product: Product })[] };
 export type OrderWithSeller = Order & { seller: Seller | null };
 export type PayoutWithSeller = Payout & { seller: Seller };
+export type StoreSubscriptionWithSeller = StoreSubscription & {
+  seller: {
+    id: string;
+    name: string;
+    email: string;
+    status: string;
+  };
+};

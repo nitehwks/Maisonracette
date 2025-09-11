@@ -411,6 +411,25 @@ export default function Dashboard() {
                   </Button>
                 </CardContent>
               </Card>
+
+              <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <CreditCard className="h-5 w-5 mr-2 text-burgundy-600" />
+                    Manage Subscriptions
+                  </CardTitle>
+                  <CardDescription>
+                    View and manage all store billing subscriptions
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button asChild className="w-full bg-burgundy-600 hover:bg-burgundy-700" data-testid="button-manage-subscriptions">
+                    <Link href="/manage-subscriptions">
+                      Manage Subscriptions
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
             </>
           )}
 

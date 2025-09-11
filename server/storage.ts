@@ -11,7 +11,7 @@ import {
   type OrderItem, type InsertOrderItem,
   type PlatformFee, type InsertPlatformFee,
   type CryptoPaymentNotification, type InsertCryptoPaymentNotification,
-  type StoreSubscription, type InsertStoreSubscription
+  type StoreSubscription, type InsertStoreSubscription, type StoreSubscriptionWithSeller
 } from "@shared/schema";
 import { eq, like, and, desc } from "drizzle-orm";
 import { db } from "./db";
@@ -103,6 +103,7 @@ export interface IStorage {
   createStoreSubscription(subscription: InsertStoreSubscription): Promise<StoreSubscription>;
   updateStoreSubscriptionStatus(subscriptionId: string, updates: Partial<InsertStoreSubscription>): Promise<void>;
   getStoreSubscriptionById(subscriptionId: string): Promise<StoreSubscription | null>;
+  getAllStoreSubscriptionsWithSellers(): Promise<StoreSubscriptionWithSeller[]>;
 }
 
 // Database Storage implementation for authentication and persistence
@@ -966,6 +967,33 @@ export class DatabaseStorage implements IStorage {
       .from(storeSubscriptions)
       .where(eq(storeSubscriptions.id, subscriptionId));
     return subscription || null;
+  }
+
+  async getAllStoreSubscriptionsWithSellers(): Promise<StoreSubscriptionWithSeller[]> {
+    return await db
+      .select({
+        id: storeSubscriptions.id,
+        sellerId: storeSubscriptions.sellerId,
+        stripeCustomerId: storeSubscriptions.stripeCustomerId,
+        stripeSubscriptionId: storeSubscriptions.stripeSubscriptionId,
+        subscriptionStatus: storeSubscriptions.subscriptionStatus,
+        currentPeriodStart: storeSubscriptions.currentPeriodStart,
+        currentPeriodEnd: storeSubscriptions.currentPeriodEnd,
+        trialEnd: storeSubscriptions.trialEnd,
+        cancelAtPeriodEnd: storeSubscriptions.cancelAtPeriodEnd,
+        monthlyAmount: storeSubscriptions.monthlyAmount,
+        totalPaid: storeSubscriptions.totalPaid,
+        createdAt: storeSubscriptions.createdAt,
+        seller: {
+          id: sellers.id,
+          name: sellers.name,
+          email: sellers.email,
+          status: sellers.status
+        }
+      })
+      .from(storeSubscriptions)
+      .innerJoin(sellers, eq(storeSubscriptions.sellerId, sellers.id))
+      .orderBy(desc(storeSubscriptions.createdAt));
   }
 }
 

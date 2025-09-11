@@ -367,8 +367,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
-  // Cancel subscription at period end
-  app.post("/api/subscriptions/:subscriptionId/cancel", async (req, res) => {
+  // Cancel subscription at period end (Admin only)
+  app.post("/api/subscriptions/:subscriptionId/cancel", isAuthenticated, requireAdmin, async (req, res) => {
     try {
       const { subscriptionId } = req.params;
       
@@ -394,6 +394,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error canceling subscription:", error);
       res.status(500).json({ error: "Failed to cancel subscription: " + error.message });
+    }
+  });
+  
+  // Admin subscription management routes
+  app.get("/api/admin/subscriptions", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      // Get all subscriptions with seller information
+      const subscriptions = await storage.getAllStoreSubscriptionsWithSellers();
+      res.json(subscriptions);
+    } catch (error: any) {
+      console.error("Error fetching admin subscriptions:", error);
+      res.status(500).json({ error: "Failed to fetch subscriptions: " + error.message });
     }
   });
   
