@@ -470,18 +470,24 @@ export default function AccountSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <Button variant="outline" className="w-full justify-start" data-testid="button-manage-users">
-                    <User className="h-4 w-4 mr-2" />
-                    Manage Users
-                  </Button>
-                  <Button variant="outline" className="w-full justify-start" data-testid="button-view-analytics">
-                    <CreditCard className="h-4 w-4 mr-2" />
-                    Payment Analytics
-                  </Button>
-                  <Button variant="outline" className="w-full justify-start" data-testid="button-system-settings">
-                    <Settings className="h-4 w-4 mr-2" />
-                    System Settings
-                  </Button>
+                  <Link href="/manage-users">
+                    <Button variant="outline" className="w-full justify-start" data-testid="button-manage-users">
+                      <User className="h-4 w-4 mr-2" />
+                      Manage Users
+                    </Button>
+                  </Link>
+                  <Link href="/payment-analytics">
+                    <Button variant="outline" className="w-full justify-start" data-testid="button-view-analytics">
+                      <CreditCard className="h-4 w-4 mr-2" />
+                      Payment Analytics
+                    </Button>
+                  </Link>
+                  <Link href="/system-settings">
+                    <Button variant="outline" className="w-full justify-start" data-testid="button-system-settings">
+                      <Settings className="h-4 w-4 mr-2" />
+                      System Settings
+                    </Button>
+                  </Link>
 
                   <Separator />
                   

@@ -19,6 +19,9 @@ import AccountSettings from "@/pages/account-settings";
 import ManageProducts from "@/pages/manage-products";
 import ManageStores from "@/pages/manage-stores";
 import ManageSubscriptions from "@/pages/manage-subscriptions";
+import ManageUsers from "@/pages/manage-users";
+import PaymentAnalytics from "@/pages/payment-analytics";
+import SystemSettings from "@/pages/system-settings";
 import ImageManager from "@/pages/image-manager";
 import Landing from "@/pages/landing";
 import Checkout from "@/pages/checkout";
@@ -46,6 +49,9 @@ function Router() {
           <Route path="/manage-products" component={ManageProducts} />
           <Route path="/manage-stores" component={ManageStores} />
           <Route path="/manage-subscriptions" component={ManageSubscriptions} />
+          <Route path="/manage-users" component={ManageUsers} />
+          <Route path="/payment-analytics" component={PaymentAnalytics} />
+          <Route path="/system-settings" component={SystemSettings} />
           <Route path="/image-manager" component={ImageManager} />
           <Route path="/landing" component={Landing} />
           <Route path="/checkout" component={Checkout} />

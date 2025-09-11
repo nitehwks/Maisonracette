@@ -29,24 +29,36 @@ import Stripe from "stripe";
 import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault } from "./paypal";
 import multer from "multer";
 
-// Initialize Stripe
+// Initialize Stripe with better error handling
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY || process.env.TESTING_STRIPE_SECRET_KEY;
+let stripe: Stripe | null = null;
+
 if (!stripeSecretKey) {
-  throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY or TESTING_STRIPE_SECRET_KEY');
+  console.warn('Warning: Missing Stripe secret key. Stripe functionality will be disabled.');
+} else if (stripeSecretKey.startsWith('pk_')) {
+  console.error('Error: Invalid Stripe configuration - Got publishable key instead of secret key. Secret keys should start with "sk_". Stripe functionality will be disabled.');
+} else if (!stripeSecretKey.startsWith('sk_')) {
+  console.warn('Warning: Stripe key does not start with "sk_". Stripe functionality may not work properly.');
+  try {
+    stripe = new Stripe(stripeSecretKey, {
+      apiVersion: "2025-08-27.basil",
+    });
+    console.log('Initializing Stripe with configured secret key.');
+  } catch (error) {
+    console.error('Failed to initialize Stripe:', error);
+    stripe = null;
+  }
+} else {
+  try {
+    stripe = new Stripe(stripeSecretKey, {
+      apiVersion: "2025-08-27.basil",
+    });
+    console.log('Initializing Stripe with configured secret key.');
+  } catch (error) {
+    console.error('Failed to initialize Stripe:', error);
+    stripe = null;
+  }
 }
-
-// Validate that we have a secret key, not a publishable key
-if (stripeSecretKey.startsWith('pk_')) {
-  throw new Error('Invalid Stripe configuration: Got publishable key instead of secret key. Secret keys should start with "sk_"');
-}
-if (!stripeSecretKey.startsWith('sk_')) {
-  console.warn('Warning: Stripe key does not start with "sk_".');
-}
-
-console.log('Initializing Stripe with configured secret key.');
-const stripe = new Stripe(stripeSecretKey, {
-  apiVersion: "2025-08-27.basil",
-});
 
 // Configure multer for file uploads
 const upload = multer({
@@ -62,6 +74,14 @@ const upload = multer({
     }
   }
 });
+
+// Helper function to check if Stripe is available
+function requireStripe(): Stripe {
+  if (!stripe) {
+    throw new Error('Stripe is not configured. Please check your Stripe secret key configuration.');
+  }
+  return stripe;
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication middleware
