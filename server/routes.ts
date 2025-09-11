@@ -488,16 +488,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/seller/products", isAuthenticated, requireContentProvider, async (req, res) => {
     try {
       const userData = (req as any).userData;
+      let sellerId: string;
       
-      // Check if user has an approved seller account
-      const seller = await storage.getSellerByEmail(userData.email);
-      if (!seller || seller.status !== 'approved') {
-        return res.status(403).json({ message: "Approved seller account required" });
+      // Admin users can create products directly, others need approved seller account
+      if (userData.role === 'admin') {
+        // For admin users, try to find their seller account or create one if needed
+        let seller = await storage.getSellerByEmail(userData.email);
+        if (!seller) {
+          // Create a seller account for the admin user
+          seller = await storage.createSeller({
+            userId: userData.id,
+            name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim() || userData.email,
+            email: userData.email,
+            bio: "Platform Administrator",
+            status: 'approved' // Auto-approve for admin
+          });
+        }
+        sellerId = seller.id;
+      } else {
+        // Non-admin users need approved seller account
+        const seller = await storage.getSellerByEmail(userData.email);
+        if (!seller || seller.status !== 'approved') {
+          return res.status(403).json({ 
+            message: "Approved seller account required. Please apply to become a seller first." 
+          });
+        }
+        sellerId = seller.id;
       }
       
       const validation = insertProductSchema.safeParse({
         ...req.body,
-        sellerId: seller.id
+        sellerId
       });
       
       if (!validation.success) {
@@ -507,7 +528,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const product = await storage.createProduct(validation.data);
       res.json(product);
     } catch (error) {
+      console.error("Error creating product:", error);
       res.status(500).json({ message: "Failed to create product" });
+    }
+  });
+
+  // Update product
+  app.patch("/api/products/:id", isAuthenticated, requireContentProvider, async (req, res) => {
+    try {
+      const userData = (req as any).userData;
+      const productId = req.params.id;
+      
+      // Get the product first to check ownership
+      const existingProduct = await storage.getProduct(productId);
+      if (!existingProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      // Check if user owns this product or is admin
+      if (userData.role !== 'admin') {
+        const seller = await storage.getSellerByEmail(userData.email);
+        if (!seller || existingProduct.sellerId !== seller.id) {
+          return res.status(403).json({ message: "Not authorized to update this product" });
+        }
+      }
+      
+      const validation = insertProductSchema.partial().safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ message: "Invalid product data" });
+      }
+
+      const updatedProduct = await storage.updateProduct(productId, validation.data);
+      res.json(updatedProduct);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update product" });
+    }
+  });
+
+  // Delete product
+  app.delete("/api/products/:id", isAuthenticated, requireContentProvider, async (req, res) => {
+    try {
+      const userData = (req as any).userData;
+      const productId = req.params.id;
+      
+      // Get the product first to check ownership
+      const existingProduct = await storage.getProduct(productId);
+      if (!existingProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      // Check if user owns this product or is admin
+      if (userData.role !== 'admin') {
+        const seller = await storage.getSellerByEmail(userData.email);
+        if (!seller || existingProduct.sellerId !== seller.id) {
+          return res.status(403).json({ message: "Not authorized to delete this product" });
+        }
+      }
+
+      await storage.deleteProduct(productId);
+      res.json({ message: "Product deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete product" });
     }
   });
 

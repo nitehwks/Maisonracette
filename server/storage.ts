@@ -50,6 +50,7 @@ export interface IStorage {
   searchProducts(query: string): Promise<ProductWithSeller[]>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<Product>): Promise<Product | undefined>;
+  deleteProduct(id: string): Promise<boolean>;
 
   // Blog Posts
   getBlogPosts(): Promise<BlogPost[]>;
@@ -632,6 +633,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(products.id, id))
       .returning();
     return product;
+  }
+
+  async deleteProduct(id: string): Promise<boolean> {
+    const [deletedProduct] = await db
+      .delete(products)
+      .where(eq(products.id, id))
+      .returning();
+    return !!deletedProduct;
   }
 
   // Blog operations

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -136,12 +137,14 @@ export default function Dashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Button 
-                    className="w-full"
-                    data-testid="button-manage-products"
-                  >
-                    Manage Products
-                  </Button>
+                  <Link href="/manage-products">
+                    <Button 
+                      className="w-full"
+                      data-testid="button-manage-products"
+                    >
+                      Manage Products
+                    </Button>
+                  </Link>
                 </CardContent>
               </Card>
 
