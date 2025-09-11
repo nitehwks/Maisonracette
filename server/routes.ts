@@ -183,7 +183,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate platform fees
       const feeBreakdown = await calculatePlatformFee(sellerId, amount);
       
-      const paymentIntent = await stripe.paymentIntents.create({
+      const stripeClient = requireStripe();
+      const paymentIntent = await stripeClient.paymentIntents.create({
         amount: Math.round(parseFloat(amount) * 100), // Convert to cents
         currency: "usd",
         metadata: {
@@ -214,7 +215,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/subscriptions/setup-product", async (req, res) => {
     try {
       // Check if product already exists by searching
-      const products = await stripe.products.list({
+      const stripeClient = requireStripe();
+      const products = await stripeClient.products.list({
         active: true,
         limit: 100
       });
@@ -223,7 +225,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (!subscriptionProduct) {
         // Create the product
-        subscriptionProduct = await stripe.products.create({
+        subscriptionProduct = await stripeClient.products.create({
           name: 'Monthly Store Subscription',
           description: 'Monthly subscription fee for store access on Maison Racette marketplace',
           metadata: {
@@ -233,7 +235,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if price already exists
-      const prices = await stripe.prices.list({
+      const prices = await stripeClient.prices.list({
         product: subscriptionProduct.id,
         active: true,
         limit: 100
@@ -247,7 +249,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (!subscriptionPrice) {
         // Create the price
-        subscriptionPrice = await stripe.prices.create({
+        subscriptionPrice = await stripeClient.prices.create({
           product: subscriptionProduct.id,
           unit_amount: 1500, // $15.00 in cents
           currency: 'usd',
@@ -293,8 +295,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Create or get Stripe customer
+      const stripeClient = requireStripe();
       let customer;
-      const existingCustomers = await stripe.customers.list({
+      const existingCustomers = await stripeClient.customers.list({
         email: customerEmail,
         limit: 1
       });
@@ -302,7 +305,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (existingCustomers.data.length > 0) {
         customer = existingCustomers.data[0];
       } else {
-        customer = await stripe.customers.create({
+        customer = await stripeClient.customers.create({
           email: customerEmail,
           name: seller.name,
           metadata: {
@@ -312,7 +315,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get the subscription price
-      const prices = await stripe.prices.list({
+      const prices = await stripeClient.prices.list({
         active: true,
         limit: 100
       });
@@ -329,7 +332,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Create the subscription with trial
-      const subscription = await stripe.subscriptions.create({
+      const subscription = await stripeClient.subscriptions.create({
         customer: customer.id,
         items: [
           {
@@ -381,7 +384,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get latest status from Stripe
-      const stripeSubscription = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+      const stripeClient = requireStripe();
+      const stripeSubscription = await stripeClient.subscriptions.retrieve(subscription.stripeSubscriptionId);
       
       // Update local status if different
       if (stripeSubscription.status !== subscription.subscriptionStatus) {
@@ -428,7 +432,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Cancel at period end in Stripe
       console.log(`Calling Stripe API to cancel subscription: ${subscription.stripeSubscriptionId}`);
-      const updatedSubscription = await stripe.subscriptions.update(subscription.stripeSubscriptionId, {
+      const stripeClient = requireStripe();
+      const updatedSubscription = await stripeClient.subscriptions.update(subscription.stripeSubscriptionId, {
         cancel_at_period_end: true
       });
       
@@ -792,8 +797,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             if (!existingSubscription) {
               // Create or get Stripe customer
+              const stripeClient = requireStripe();
               let customer;
-              const existingCustomers = await stripe.customers.list({
+              const existingCustomers = await stripeClient.customers.list({
                 email: application.email,
                 limit: 1
               });
@@ -801,7 +807,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               if (existingCustomers.data.length > 0) {
                 customer = existingCustomers.data[0];
               } else {
-                customer = await stripe.customers.create({
+                customer = await stripeClient.customers.create({
                   email: application.email,
                   name: application.name,
                   metadata: {
@@ -812,7 +818,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
               
               // Get the subscription price
-              const prices = await stripe.prices.list({
+              const prices = await stripeClient.prices.list({
                 active: true,
                 limit: 100
               });
@@ -826,7 +832,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               if (subscriptionPrice) {
                 // Create the subscription with trial
-                const subscription = await stripe.subscriptions.create({
+                const subscription = await stripeClient.subscriptions.create({
                   customer: customer.id,
                   items: [
                     {
