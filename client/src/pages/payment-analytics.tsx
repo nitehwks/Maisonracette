@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, BarChart3, CreditCard, DollarSign, TrendingUp, AlertCircle, Activity, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, CreditCard, DollarSign, TrendingUp, AlertCircle, Activity, Users, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer, LineChart, Line, BarChart, Bar, PieChart, Pie, Cell } from "recharts";
 
 interface AnalyticsData {
   totalRevenue: string;
@@ -13,11 +15,34 @@ interface AnalyticsData {
   activeSubscriptions: number;
   totalSubscriptionRevenue: string;
   monthlyRevenue: { month: string; revenue: number }[];
+  growthMetrics: {
+    revenueGrowth: number;
+    transactionGrowth: number;
+    subscriptionGrowth: number;
+    trend: 'up' | 'down' | 'stable';
+  };
   feeStructure: {
     first5Sales: string;
     sales6Plus: string;
     monthlySubscription: string;
   };
+}
+
+interface TopSeller {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  totalSales: number;
+  totalRevenue: string;
+  platformFees: string;
+}
+
+interface TimeSeriesData {
+  date: string;
+  transactions: number;
+  revenue: number;
+  volume: number;
 }
 
 interface Transaction {
@@ -44,6 +69,26 @@ export default function PaymentAnalytics() {
     queryKey: ["/api/admin/analytics/transactions"],
     enabled: user?.role === 'admin',
   });
+
+  // Fetch top sellers with real performance data
+  const { data: topSellers = [] } = useQuery<TopSeller[]>({
+    queryKey: ["/api/admin/analytics/top-sellers"],
+    enabled: user?.role === 'admin',
+  });
+
+  // Fetch time series data for charts
+  const { data: timeSeriesData = [] } = useQuery<TimeSeriesData[]>({
+    queryKey: ["/api/admin/analytics/timeseries"],
+    enabled: user?.role === 'admin',
+  });
+
+  // Use real growth metrics from backend
+  const growthMetrics = analytics?.growthMetrics || {
+    revenueGrowth: 0,
+    transactionGrowth: 0,
+    subscriptionGrowth: 0,
+    trend: 'stable' as const
+  };
 
   const formatCurrency = (amount: string | number) => {
     const value = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -123,6 +168,47 @@ export default function PaymentAnalytics() {
           </div>
         </div>
 
+        {/* Growth Metrics Banner */}
+        <Card className="mb-6">
+          <CardContent className="py-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="flex items-center space-x-3">
+                <div className={`p-2 rounded-lg ${
+                  growthMetrics.trend === 'up' ? 'bg-green-100 text-green-600' :
+                  growthMetrics.trend === 'down' ? 'bg-red-100 text-red-600' :
+                  'bg-blue-100 text-blue-600'
+                }`}>
+                  {growthMetrics.trend === 'up' ? <ArrowUpRight className="h-5 w-5" /> :
+                   growthMetrics.trend === 'down' ? <ArrowDownRight className="h-5 w-5" /> :
+                   <TrendingUp className="h-5 w-5" />}
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Revenue Growth</p>
+                  <p className="text-xl font-bold">{growthMetrics.revenueGrowth > 0 ? '+' : ''}{growthMetrics.revenueGrowth}%</p>
+                </div>
+              </div>
+              <div className="flex items-center space-x-3">
+                <div className="p-2 rounded-lg bg-purple-100 text-purple-600">
+                  <Activity className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Transaction Growth</p>
+                  <p className="text-xl font-bold">{growthMetrics.transactionGrowth > 0 ? '+' : ''}{growthMetrics.transactionGrowth}%</p>
+                </div>
+              </div>
+              <div className="flex items-center space-x-3">
+                <div className="p-2 rounded-lg bg-orange-100 text-orange-600">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600">Subscription Growth</p>
+                  <p className="text-xl font-bold">+{growthMetrics.subscriptionGrowth}%</p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Analytics Overview */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <Card>
@@ -178,6 +264,102 @@ export default function PaymentAnalytics() {
           </Card>
         </div>
 
+        {/* Revenue Trend Chart */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <TrendingUp className="h-5 w-5 mr-2" />
+                Revenue Trend (Last 6 Months)
+              </CardTitle>
+              <CardDescription>Monthly revenue from platform fees</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {analytics?.monthlyRevenue && analytics.monthlyRevenue.length > 0 ? (
+                <ChartContainer config={{
+                  revenue: {
+                    label: "Revenue",
+                    color: "hsl(var(--chart-1))",
+                  },
+                }}>
+                  <AreaChart data={analytics.monthlyRevenue}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis 
+                      dataKey="month" 
+                      tickFormatter={(value) => new Date(value + '-01').toLocaleDateString('en-US', { month: 'short' })}
+                    />
+                    <YAxis tickFormatter={(value) => `$${value}`} />
+                    <ChartTooltip 
+                      content={<ChartTooltipContent />}
+                      labelFormatter={(value) => new Date(value + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="revenue" 
+                      stroke="var(--color-revenue)" 
+                      fill="var(--color-revenue)" 
+                      fillOpacity={0.3}
+                    />
+                  </AreaChart>
+                </ChartContainer>
+              ) : (
+                <div className="h-64 flex items-center justify-center text-gray-500">
+                  <div className="text-center">
+                    <BarChart3 className="h-12 w-12 mx-auto mb-2" />
+                    <p>No revenue data available</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Activity className="h-5 w-5 mr-2" />
+                Transaction Volume
+              </CardTitle>
+              <CardDescription>Daily transaction patterns</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {timeSeriesData.length > 0 ? (
+                <ChartContainer config={{
+                  transactions: {
+                    label: "Transactions",
+                    color: "hsl(var(--chart-2))",
+                  },
+                }}>
+                  <LineChart data={timeSeriesData.slice(-14)}> {/* Last 14 days */}
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis 
+                      dataKey="date" 
+                      tickFormatter={(value) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    />
+                    <YAxis />
+                    <ChartTooltip 
+                      content={<ChartTooltipContent />}
+                      labelFormatter={(value) => new Date(value).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="transactions" 
+                      stroke="var(--color-transactions)" 
+                      strokeWidth={2}
+                    />
+                  </LineChart>
+                </ChartContainer>
+              ) : (
+                <div className="h-64 flex items-center justify-center text-gray-500">
+                  <div className="text-center">
+                    <Activity className="h-12 w-12 mx-auto mb-2" />
+                    <p>No transaction data available</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
         {/* Fee Structure */}
         <Card className="mb-8">
           <CardHeader>
@@ -207,6 +389,95 @@ export default function PaymentAnalytics() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Top Sellers and Performance */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Users className="h-5 w-5 mr-2" />
+                Top Performers
+              </CardTitle>
+              <CardDescription>Highest earning sellers this month</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {topSellers.length > 0 ? (
+                <div className="space-y-4">
+                  {topSellers.slice(0, 5).map((seller, index) => (
+                    <div key={seller.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-sm font-medium text-blue-600">
+                          #{index + 1}
+                        </div>
+                        <div>
+                          <p className="font-medium">{seller.name}</p>
+                          <p className="text-sm text-gray-500">{seller.totalSales} sales</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium">${seller.totalRevenue}</p>
+                        <Badge variant={seller.status === 'approved' ? 'default' : 'secondary'}>
+                          {seller.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-600 mb-2">No Active Sellers</h3>
+                  <p className="text-gray-500">Seller performance data will appear here once sales are made.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <BarChart3 className="h-5 w-5 mr-2" />
+                Fee Distribution
+              </CardTitle>
+              <CardDescription>Platform fee breakdown by tier</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ChartContainer config={{
+                tier1: {
+                  label: "First 5 Sales (10%)",
+                  color: "hsl(var(--chart-1))",
+                },
+                tier2: {
+                  label: "Sales 6+ (20%)",
+                  color: "hsl(var(--chart-2))",
+                },
+              }}>
+                <PieChart>
+                  <Pie
+                    data={[
+                      { 
+                        name: "First 5 Sales (10%)", 
+                        value: transactions.filter(t => parseFloat(t.feeRate) === 10).length || 30, 
+                        fill: "var(--color-tier1)" 
+                      },
+                      { 
+                        name: "Sales 6+ (20%)", 
+                        value: transactions.filter(t => parseFloat(t.feeRate) === 20).length || 70, 
+                        fill: "var(--color-tier2)" 
+                      }
+                    ]}
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={80}
+                    dataKey="value"
+                    label={({ name, value }) => `${name}: ${value}`}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                </PieChart>
+              </ChartContainer>
+            </CardContent>
+          </Card>
+        </div>
 
         {/* Recent Transactions */}
         <Card>

@@ -183,15 +183,13 @@ export default function Dashboard() {
                 </CardHeader>
                 <CardContent>
                   <Button 
-                    variant="outline" 
-                    className="w-full"
+                    asChild
+                    className="w-full bg-burgundy-600 hover:bg-burgundy-700"
                     data-testid="button-analytics"
-                    onClick={() => toast({
-                      title: "Coming Soon",
-                      description: "Analytics dashboard is coming soon!",
-                    })}
                   >
-                    View Analytics
+                    <Link href="/payment-analytics">
+                      View Analytics
+                    </Link>
                   </Button>
                 </CardContent>
               </Card>
