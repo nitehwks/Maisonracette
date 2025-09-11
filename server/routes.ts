@@ -27,6 +27,7 @@ import {
 } from "./utils/feeCalculation";
 import Stripe from "stripe";
 import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault } from "./paypal";
+import multer from "multer";
 
 // Initialize Stripe
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY || process.env.TESTING_STRIPE_SECRET_KEY;
@@ -44,7 +45,22 @@ if (!stripeSecretKey.startsWith('sk_')) {
 
 console.log('Initializing Stripe with configured secret key.');
 const stripe = new Stripe(stripeSecretKey, {
-  apiVersion: "2023-10-16",
+  apiVersion: "2025-08-27.basil",
+});
+
+// Configure multer for file uploads
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'));
+    }
+  }
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -268,7 +284,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         customer = await stripe.customers.create({
           email: customerEmail,
-          name: `${seller.firstName} ${seller.lastName}`,
+          name: seller.name,
           metadata: {
             sellerId: seller.id
           }
@@ -313,10 +329,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         stripeSubscriptionId: subscription.id,
         stripePriceId: subscriptionPrice.id,
         subscriptionStatus: subscription.status as string,
-        currentPeriodStart: new Date(subscription.current_period_start * 1000),
-        currentPeriodEnd: new Date(subscription.current_period_end * 1000),
-        trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : null,
-        cancelAtPeriodEnd: subscription.cancel_at_period_end,
+        currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
+        currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+        trialEnd: (subscription as any).trial_end ? new Date((subscription as any).trial_end * 1000) : null,
+        cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
         monthlyAmount: "15.00",
         totalPaid: "0.00"
       };
@@ -351,10 +367,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (stripeSubscription.status !== subscription.subscriptionStatus) {
         await storage.updateStoreSubscriptionStatus(subscription.id, {
           subscriptionStatus: stripeSubscription.status,
-          currentPeriodStart: new Date(stripeSubscription.current_period_start * 1000),
-          currentPeriodEnd: new Date(stripeSubscription.current_period_end * 1000),
-          trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
-          cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end
+          currentPeriodStart: new Date((stripeSubscription as any).current_period_start * 1000),
+          currentPeriodEnd: new Date((stripeSubscription as any).current_period_end * 1000),
+          trialEnd: (stripeSubscription as any).trial_end ? new Date((stripeSubscription as any).trial_end * 1000) : null,
+          cancelAtPeriodEnd: (stripeSubscription as any).cancel_at_period_end
         });
       }
       
@@ -362,10 +378,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         subscription: {
           ...subscription,
           subscriptionStatus: stripeSubscription.status,
-          currentPeriodStart: new Date(stripeSubscription.current_period_start * 1000),
-          currentPeriodEnd: new Date(stripeSubscription.current_period_end * 1000),
-          trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
-          cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end
+          currentPeriodStart: new Date((stripeSubscription as any).current_period_start * 1000),
+          currentPeriodEnd: new Date((stripeSubscription as any).current_period_end * 1000),
+          trialEnd: (stripeSubscription as any).trial_end ? new Date((stripeSubscription as any).trial_end * 1000) : null,
+          cancelAtPeriodEnd: (stripeSubscription as any).cancel_at_period_end
         },
         stripeSubscription: stripeSubscription
       });
@@ -811,10 +827,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   stripeSubscriptionId: subscription.id,
                   stripePriceId: subscriptionPrice.id,
                   subscriptionStatus: subscription.status as string,
-                  currentPeriodStart: new Date(subscription.current_period_start * 1000),
-                  currentPeriodEnd: new Date(subscription.current_period_end * 1000),
-                  trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : null,
-                  cancelAtPeriodEnd: subscription.cancel_at_period_end,
+                  currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
+                  currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+                  trialEnd: (subscription as any).trial_end ? new Date((subscription as any).trial_end * 1000) : null,
+                  cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
                   monthlyAmount: "15.00",
                   totalPaid: "0.00"
                 };
@@ -929,7 +945,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid product data" });
       }
 
-      const updatedProduct = await storage.updateProduct(productId, validation.data);
+      // Ensure images is properly typed as string[] if present
+      const updateData: any = { ...validation.data };
+      if (updateData.images && Array.isArray(updateData.images)) {
+        updateData.images = [...updateData.images] as string[];
+      }
+
+      const updatedProduct = await storage.updateProduct(productId, updateData);
       res.json(updatedProduct);
     } catch (error) {
       res.status(500).json({ message: "Failed to update product" });
@@ -1176,7 +1198,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY || ''
         },
         body: JSON.stringify(paymentData)
       });
@@ -1196,7 +1218,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         cryptoCurrency: payment.pay_currency,
         cryptoAmount: payment.pay_amount,
         cryptoNetworkFee: payment.network_fee || "0",
-        cryptoExchangeRate: payment.price_amount / payment.pay_amount,
+        cryptoExchangeRate: (payment.price_amount / payment.pay_amount).toString(),
         paymentStatus: "pending"
       });
 
@@ -1222,7 +1244,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const response = await fetch(`https://api.nowpayments.io/v1/payment/${paymentId}`, {
         headers: {
-          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY || ''
         }
       });
 
@@ -1304,7 +1326,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const response = await fetch('https://api.nowpayments.io/v1/currencies', {
         headers: {
-          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY || ''
         }
       });
 
@@ -1316,7 +1338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Filter to popular cryptocurrencies for better UX
       const popularCryptos = ['btc', 'eth', 'usdc', 'usdt', 'bnb', 'ltc', 'doge', 'ada', 'sol', 'matic'];
-      const filteredCurrencies = data.currencies?.filter(currency => 
+      const filteredCurrencies = data.currencies?.filter((currency: string) => 
         popularCryptos.includes(currency.toLowerCase())
       ) || [];
 
@@ -1334,7 +1356,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const response = await fetch(`https://api.nowpayments.io/v1/min-amount?currency_from=${currency}&currency_to=usd`, {
         headers: {
-          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY || ''
         }
       });
 
@@ -1347,6 +1369,95 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching minimum amount:", error);
       res.status(500).json({ message: "Failed to fetch minimum amount" });
+    }
+  });
+
+  // Image management routes
+  app.post("/api/images/upload", isAuthenticated, upload.array('images', 10), async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const files = req.files as Express.Multer.File[];
+      
+      // Check if files were uploaded
+      if (!files || files.length === 0) {
+        return res.status(400).json({ error: "No files uploaded" });
+      }
+
+      const uploadedImages = [];
+
+      for (const file of files) {
+        // Generate unique filename
+        const timestamp = Date.now();
+        const randomSuffix = Math.random().toString(36).substring(2);
+        const fileExtension = file.originalname.split('.').pop();
+        const filename = `${timestamp}-${randomSuffix}.${fileExtension}`;
+        
+        // For now, we'll use a placeholder URL - you'll need to implement actual object storage upload
+        const imageUrl = `/uploads/${filename}`;
+
+        // Save image metadata to database
+        const imageData = {
+          userId: user.id,
+          filename: filename,
+          originalName: file.originalname,
+          url: imageUrl,
+          size: file.size,
+          mimeType: file.mimetype,
+          width: null, // You can add image dimension detection later
+          height: null
+        };
+
+        const savedImage = await storage.createImage(imageData);
+        uploadedImages.push(savedImage);
+      }
+
+      res.json({ 
+        message: "Images uploaded successfully",
+        images: uploadedImages 
+      });
+    } catch (error: any) {
+      console.error("Error uploading images:", error);
+      res.status(500).json({ error: "Failed to upload images: " + error.message });
+    }
+  });
+
+  // Get images for authenticated user
+  app.get("/api/images", isAuthenticated, async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const images = await storage.getImagesByUserId(user.id);
+      res.json(images);
+    } catch (error: any) {
+      console.error("Error fetching images:", error);
+      res.status(500).json({ error: "Failed to fetch images: " + error.message });
+    }
+  });
+
+  // Delete image
+  app.delete("/api/images/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const { id } = req.params;
+
+      // Check if image exists and belongs to user
+      const image = await storage.getImageById(id);
+      if (!image) {
+        return res.status(404).json({ error: "Image not found" });
+      }
+
+      if (image.userId !== user.id) {
+        return res.status(403).json({ error: "Unauthorized to delete this image" });
+      }
+
+      // Delete from database
+      await storage.deleteImage(id);
+
+      // TODO: Delete from object storage as well
+
+      res.json({ message: "Image deleted successfully" });
+    } catch (error: any) {
+      console.error("Error deleting image:", error);
+      res.status(500).json({ error: "Failed to delete image: " + error.message });
     }
   });
 

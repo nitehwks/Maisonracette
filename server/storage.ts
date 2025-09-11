@@ -11,13 +11,14 @@ import {
   type OrderItem, type InsertOrderItem,
   type PlatformFee, type InsertPlatformFee,
   type CryptoPaymentNotification, type InsertCryptoPaymentNotification,
-  type StoreSubscription, type InsertStoreSubscription, type StoreSubscriptionWithSeller
+  type StoreSubscription, type InsertStoreSubscription, type StoreSubscriptionWithSeller,
+  type Image, type InsertImage
 } from "@shared/schema";
 import { eq, like, and, desc } from "drizzle-orm";
 import { db } from "./db";
 import { 
   users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers,
-  orders, orderItems, platformFees, cryptoPaymentNotifications, storeSubscriptions
+  orders, orderItems, platformFees, cryptoPaymentNotifications, storeSubscriptions, images
 } from "@shared/schema";
 
 export interface IStorage {
@@ -104,6 +105,12 @@ export interface IStorage {
   updateStoreSubscriptionStatus(subscriptionId: string, updates: Partial<InsertStoreSubscription>): Promise<void>;
   getStoreSubscriptionById(subscriptionId: string): Promise<StoreSubscription | null>;
   getAllStoreSubscriptionsWithSellers(): Promise<StoreSubscriptionWithSeller[]>;
+
+  // Image management
+  createImage(image: InsertImage): Promise<Image>;
+  getImagesByUserId(userId: string): Promise<Image[]>;
+  getImageById(id: string): Promise<Image | null>;
+  deleteImage(id: string): Promise<void>;
 }
 
 // Database Storage implementation for authentication and persistence
@@ -994,6 +1001,32 @@ export class DatabaseStorage implements IStorage {
       .from(storeSubscriptions)
       .innerJoin(sellers, eq(storeSubscriptions.sellerId, sellers.id))
       .orderBy(desc(storeSubscriptions.createdAt));
+  }
+
+  // Image management implementations
+  async createImage(image: InsertImage): Promise<Image> {
+    const [createdImage] = await db.insert(images).values(image).returning();
+    return createdImage;
+  }
+
+  async getImagesByUserId(userId: string): Promise<Image[]> {
+    return await db
+      .select()
+      .from(images)
+      .where(eq(images.userId, userId))
+      .orderBy(desc(images.createdAt));
+  }
+
+  async getImageById(id: string): Promise<Image | null> {
+    const [image] = await db
+      .select()
+      .from(images)
+      .where(eq(images.id, id));
+    return image || null;
+  }
+
+  async deleteImage(id: string): Promise<void> {
+    await db.delete(images).where(eq(images.id, id));
   }
 }
 

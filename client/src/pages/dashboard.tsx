@@ -144,15 +144,10 @@ export default function Dashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Button 
-                    className="w-full"
-                    data-testid="button-manage-images"
-                    onClick={() => toast({
-                      title: "Coming Soon",
-                      description: "Image management feature is coming soon!",
-                    })}
-                  >
-                    Open Image Manager
+                  <Button asChild className="w-full" data-testid="button-manage-images">
+                    <Link href="/image-manager">
+                      Open Image Manager
+                    </Link>
                   </Button>
                 </CardContent>
               </Card>

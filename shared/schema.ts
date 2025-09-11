@@ -230,6 +230,20 @@ export const subscriptionInvoices = pgTable("subscription_invoices", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Images table for storing uploaded image metadata
+export const images = pgTable("images", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(), // User who uploaded the image
+  filename: text("filename").notNull(), // Generated filename in object storage
+  originalName: text("original_name").notNull(), // Original filename from user
+  url: text("url").notNull(), // Full URL to access the image
+  size: integer("size").notNull(), // File size in bytes
+  mimeType: varchar("mime_type").notNull(), // MIME type (image/jpeg, image/png, etc.)
+  width: integer("width"), // Image width in pixels
+  height: integer("height"), // Image height in pixels
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas for authentication
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
@@ -250,6 +264,7 @@ export const insertSiteBankAccountSchema = createInsertSchema(siteBankAccount).o
 export const insertCryptoPaymentNotificationSchema = createInsertSchema(cryptoPaymentNotifications).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertStoreSubscriptionSchema = createInsertSchema(storeSubscriptions).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertSubscriptionInvoiceSchema = createInsertSchema(subscriptionInvoices).omit({ id: true, createdAt: true });
+export const insertImageSchema = createInsertSchema(images).omit({ id: true, createdAt: true });
 
 // Additional schemas for account settings
 export const updateProfileSchema = z.object({
@@ -304,6 +319,8 @@ export type StoreSubscription = typeof storeSubscriptions.$inferSelect;
 export type InsertStoreSubscription = z.infer<typeof insertStoreSubscriptionSchema>;
 export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect;
 export type InsertSubscriptionInvoice = z.infer<typeof insertSubscriptionInvoiceSchema>;
+export type Image = typeof images.$inferSelect;
+export type InsertImage = z.infer<typeof insertImageSchema>;
 
 // Extended types for API responses
 export type ProductWithSeller = Product & { seller: Seller | null };
