@@ -120,6 +120,10 @@ export default function Dashboard() {
                   <Button 
                     className="w-full"
                     data-testid="button-manage-images"
+                    onClick={() => toast({
+                      title: "Coming Soon",
+                      description: "Image management feature is coming soon!",
+                    })}
                   >
                     Open Image Manager
                   </Button>
@@ -137,14 +141,11 @@ export default function Dashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Link href="/manage-products">
-                    <Button 
-                      className="w-full"
-                      data-testid="button-manage-products"
-                    >
+                  <Button asChild className="w-full" data-testid="button-manage-products">
+                    <Link href="/manage-products">
                       Manage Products
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </CardContent>
               </Card>
 
@@ -163,6 +164,10 @@ export default function Dashboard() {
                     variant="outline" 
                     className="w-full"
                     data-testid="button-analytics"
+                    onClick={() => toast({
+                      title: "Coming Soon",
+                      description: "Analytics dashboard is coming soon!",
+                    })}
                   >
                     View Analytics
                   </Button>
@@ -188,6 +193,10 @@ export default function Dashboard() {
                   <Button 
                     className="w-full bg-burgundy-600 hover:bg-burgundy-700"
                     data-testid="button-user-management"
+                    onClick={() => toast({
+                      title: "Coming Soon",
+                      description: "User management interface is coming soon!",
+                    })}
                   >
                     Manage Users
                   </Button>
@@ -208,6 +217,10 @@ export default function Dashboard() {
                   <Button 
                     className="w-full bg-burgundy-600 hover:bg-burgundy-700"
                     data-testid="button-store-settings"
+                    onClick={() => toast({
+                      title: "Coming Soon",
+                      description: "Store settings panel is coming soon!",
+                    })}
                   >
                     Store Settings
                   </Button>
@@ -228,12 +241,10 @@ export default function Dashboard() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button 
-                variant="outline" 
-                className="w-full"
-                data-testid="button-account-settings"
-              >
-                Account Settings
+              <Button asChild variant="outline" className="w-full" data-testid="button-account-settings">
+                <Link href="/account-settings">
+                  Account Settings
+                </Link>
               </Button>
             </CardContent>
           </Card>

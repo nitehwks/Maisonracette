@@ -185,12 +185,12 @@ export default function ManageProducts() {
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center space-x-4">
-            <Link href="/dashboard">
-              <Button variant="outline" size="sm" data-testid="button-back-dashboard">
+            <Button asChild variant="outline" size="sm" data-testid="button-back-dashboard">
+              <Link href="/dashboard">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back to Dashboard
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div>
               <h1 className="text-3xl font-bold text-navy-800 flex items-center" data-testid="heading-manage-products">
                 <Package className="h-8 w-8 mr-3" />
