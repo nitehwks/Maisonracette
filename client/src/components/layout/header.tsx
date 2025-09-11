@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
-import { Search, ShoppingBag, Menu, Home, LogIn, UserCircle, LogOut } from "lucide-react";
+import { Search, ShoppingBag, Menu, Home, LogIn, UserCircle, LogOut, Settings } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import CartDrawer from "@/components/cart-drawer";
@@ -104,6 +104,12 @@ export default function Header() {
                       <Button variant="ghost" size="sm" data-testid="button-dashboard">
                         <UserCircle className="h-4 w-4 mr-2" />
                         Dashboard
+                      </Button>
+                    </Link>
+                    <Link href="/account-settings">
+                      <Button variant="ghost" size="sm" data-testid="button-account-settings">
+                        <Settings className="h-4 w-4 mr-2" />
+                        Settings
                       </Button>
                     </Link>
                     <Button 
