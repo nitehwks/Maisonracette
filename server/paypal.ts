@@ -93,7 +93,7 @@ export async function createPaypalOrder(req: Request, res: Response) {
 
     const collect = {
       body: {
-        intent: intent,
+        intent: intent.toUpperCase(), // PayPal API expects uppercase intent
         purchaseUnits: [
           {
             amount: {
