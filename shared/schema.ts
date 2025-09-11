@@ -123,6 +123,11 @@ export const orders = pgTable("orders", {
   stripePaymentIntentId: varchar("stripe_payment_intent_id"),
   paypalOrderId: varchar("paypal_order_id"),
   cryptoTransactionId: varchar("crypto_transaction_id"),
+  cryptoPaymentAddress: varchar("crypto_payment_address"), // NOWPayments payment address
+  cryptoCurrency: varchar("crypto_currency"), // BTC, ETH, USDC, etc.
+  cryptoAmount: decimal("crypto_amount", { precision: 18, scale: 8 }), // Amount in crypto
+  cryptoNetworkFee: decimal("crypto_network_fee", { precision: 18, scale: 8 }), // Network fee in crypto
+  cryptoExchangeRate: decimal("crypto_exchange_rate", { precision: 18, scale: 8 }), // Exchange rate at time of payment
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -171,6 +176,25 @@ export const siteBankAccount = pgTable("site_bank_account", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Crypto payment notifications table to track NOWPayments IPNs
+export const cryptoPaymentNotifications = pgTable("crypto_payment_notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderId: varchar("order_id").references(() => orders.id),
+  paymentId: varchar("payment_id").notNull(), // NOWPayments payment ID
+  paymentStatus: varchar("payment_status").notNull(), // waiting, confirming, confirmed, sending, partially_paid, finished, failed, refunded, expired
+  actuallyPaid: decimal("actually_paid", { precision: 18, scale: 8 }), // Amount actually paid
+  payCurrency: varchar("pay_currency").notNull(), // Currency used for payment
+  priceAmount: decimal("price_amount", { precision: 10, scale: 2 }), // Original price in fiat
+  priceCurrency: varchar("price_currency").notNull(), // Original currency (USD)
+  payAmount: decimal("pay_amount", { precision: 18, scale: 8 }), // Expected amount in crypto
+  networkFee: decimal("network_fee", { precision: 18, scale: 8 }), // Network fee
+  txnId: varchar("txn_id"), // Blockchain transaction ID
+  ipnCallbackData: jsonb("ipn_callback_data"), // Full IPN data from NOWPayments
+  isVerified: boolean("is_verified").default(false), // Whether the IPN was verified
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas for authentication
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
@@ -188,6 +212,7 @@ export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: t
 export const insertPayoutSchema = createInsertSchema(payouts).omit({ id: true, createdAt: true, processedAt: true });
 export const insertPlatformFeeSchema = createInsertSchema(platformFees).omit({ id: true, createdAt: true });
 export const insertSiteBankAccountSchema = createInsertSchema(siteBankAccount).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertCryptoPaymentNotificationSchema = createInsertSchema(cryptoPaymentNotifications).omit({ id: true, createdAt: true, updatedAt: true });
 
 // Additional schemas for account settings
 export const updateProfileSchema = z.object({
@@ -236,6 +261,8 @@ export type PlatformFee = typeof platformFees.$inferSelect;
 export type InsertPlatformFee = z.infer<typeof insertPlatformFeeSchema>;
 export type SiteBankAccount = typeof siteBankAccount.$inferSelect;
 export type InsertSiteBankAccount = z.infer<typeof insertSiteBankAccountSchema>;
+export type CryptoPaymentNotification = typeof cryptoPaymentNotifications.$inferSelect;
+export type InsertCryptoPaymentNotification = z.infer<typeof insertCryptoPaymentNotificationSchema>;
 
 // Extended types for API responses
 export type ProductWithSeller = Product & { seller: Seller | null };

@@ -9,13 +9,14 @@ import {
   type NewsletterSubscriber, type InsertNewsletterSubscriber,
   type Order, type InsertOrder,
   type OrderItem, type InsertOrderItem,
-  type PlatformFee, type InsertPlatformFee
+  type PlatformFee, type InsertPlatformFee,
+  type CryptoPaymentNotification, type InsertCryptoPaymentNotification
 } from "@shared/schema";
 import { eq, like, and, desc } from "drizzle-orm";
 import { db } from "./db";
 import { 
   users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers,
-  orders, orderItems, platformFees
+  orders, orderItems, platformFees, cryptoPaymentNotifications
 } from "@shared/schema";
 
 export interface IStorage {
@@ -873,6 +874,31 @@ export class DatabaseStorage implements IStorage {
       .where(eq(platformFees.orderId, orderId))
       .returning();
     return fee;
+  }
+
+  // Crypto payment notification operations
+  async createCryptoPaymentNotification(insertNotification: InsertCryptoPaymentNotification): Promise<CryptoPaymentNotification> {
+    const [notification] = await db
+      .insert(cryptoPaymentNotifications)
+      .values(insertNotification)
+      .returning();
+    return notification;
+  }
+
+  async getCryptoPaymentNotificationByPaymentId(paymentId: string): Promise<CryptoPaymentNotification | undefined> {
+    const [notification] = await db
+      .select()
+      .from(cryptoPaymentNotifications)
+      .where(eq(cryptoPaymentNotifications.paymentId, paymentId));
+    return notification;
+  }
+
+  async getCryptoPaymentNotificationsByOrderId(orderId: string): Promise<CryptoPaymentNotification[]> {
+    return await db
+      .select()
+      .from(cryptoPaymentNotifications)
+      .where(eq(cryptoPaymentNotifications.orderId, orderId))
+      .orderBy(desc(cryptoPaymentNotifications.createdAt));
   }
 }
 

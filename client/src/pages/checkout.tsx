@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PayPalButton from "@/components/PayPalButton";
+import CryptoPayment from "@/components/crypto-payment";
 import { useLocation } from 'wouter';
 
 // Make sure to call `loadStripe` outside of a component's render to avoid
@@ -202,12 +203,10 @@ export default function Checkout() {
               </TabsContent>
               
               <TabsContent value="crypto" className="mt-6">
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground mb-4">Cryptocurrency payments coming soon</p>
-                  <Button variant="outline" disabled>
-                    Pay with Crypto (Coming Soon)
-                  </Button>
-                </div>
+                <CryptoPayment 
+                  orderData={orderData}
+                  onSuccess={handlePaymentSuccess}
+                />
               </TabsContent>
             </Tabs>
           </CardContent>

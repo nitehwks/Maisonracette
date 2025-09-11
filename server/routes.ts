@@ -776,6 +776,209 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Crypto payment endpoints
+  
+  // Create crypto payment
+  app.post("/api/crypto/create-payment", async (req, res) => {
+    try {
+      const { orderId, priceAmount, priceCurrency = "USD", payCurrency } = req.body;
+
+      if (!orderId || !priceAmount || !payCurrency) {
+        return res.status(400).json({ 
+          message: "orderId, priceAmount, and payCurrency are required" 
+        });
+      }
+
+      // Create payment request to NOWPayments
+      const paymentData = {
+        price_amount: priceAmount,
+        price_currency: priceCurrency,
+        pay_currency: payCurrency,
+        order_id: orderId,
+        order_description: `Order ${orderId} - Maison Racette`,
+        ipn_callback_url: `${process.env.REPL_URL || 'http://localhost:5000'}/api/crypto/ipn`,
+        success_url: `${process.env.REPL_URL || 'http://localhost:5000'}/checkout/success`,
+        cancel_url: `${process.env.REPL_URL || 'http://localhost:5000'}/checkout/cancel`
+      };
+
+      const response = await fetch('https://api.nowpayments.io/v1/payment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+        },
+        body: JSON.stringify(paymentData)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('NOWPayments API error:', errorText);
+        return res.status(500).json({ message: "Failed to create crypto payment" });
+      }
+
+      const payment = await response.json();
+
+      // Update order with crypto payment details
+      await storage.updateOrder(orderId, {
+        cryptoTransactionId: payment.payment_id,
+        cryptoPaymentAddress: payment.pay_address,
+        cryptoCurrency: payment.pay_currency,
+        cryptoAmount: payment.pay_amount,
+        cryptoNetworkFee: payment.network_fee || "0",
+        cryptoExchangeRate: payment.price_amount / payment.pay_amount,
+        paymentStatus: "pending"
+      });
+
+      res.json({
+        paymentId: payment.payment_id,
+        payAddress: payment.pay_address,
+        payCurrency: payment.pay_currency,
+        payAmount: payment.pay_amount,
+        priceAmount: payment.price_amount,
+        networkFee: payment.network_fee,
+        validUntil: payment.valid_until
+      });
+    } catch (error) {
+      console.error("Error creating crypto payment:", error);
+      res.status(500).json({ message: "Failed to create crypto payment" });
+    }
+  });
+
+  // Get payment status
+  app.get("/api/crypto/payment-status/:paymentId", async (req, res) => {
+    try {
+      const { paymentId } = req.params;
+
+      const response = await fetch(`https://api.nowpayments.io/v1/payment/${paymentId}`, {
+        headers: {
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+        }
+      });
+
+      if (!response.ok) {
+        return res.status(404).json({ message: "Payment not found" });
+      }
+
+      const payment = await response.json();
+      res.json(payment);
+    } catch (error) {
+      console.error("Error fetching payment status:", error);
+      res.status(500).json({ message: "Failed to fetch payment status" });
+    }
+  });
+
+  // IPN (Instant Payment Notification) webhook
+  app.post("/api/crypto/ipn", async (req, res) => {
+    try {
+      const ipnData = req.body;
+      
+      // Verify IPN authenticity
+      const hmacSignature = req.headers['x-nowpayments-sig'];
+      if (!hmacSignature) {
+        return res.status(400).json({ message: "Missing signature" });
+      }
+
+      const crypto = require('crypto');
+      const expectedSignature = crypto
+        .createHmac('sha512', process.env.NOWPAYMENTS_IPN_SECRET)
+        .update(JSON.stringify(ipnData))
+        .digest('hex');
+
+      if (hmacSignature !== expectedSignature) {
+        console.warn('Invalid IPN signature:', { received: hmacSignature, expected: expectedSignature });
+        return res.status(400).json({ message: "Invalid signature" });
+      }
+
+      // Store IPN notification
+      const notification = await storage.createCryptoPaymentNotification({
+        orderId: ipnData.order_id,
+        paymentId: ipnData.payment_id,
+        paymentStatus: ipnData.payment_status,
+        actuallyPaid: ipnData.actually_paid?.toString() || "0",
+        payCurrency: ipnData.pay_currency,
+        priceAmount: ipnData.price_amount?.toString() || "0",
+        priceCurrency: ipnData.price_currency || "USD",
+        payAmount: ipnData.pay_amount?.toString() || "0",
+        networkFee: ipnData.network_fee?.toString() || "0",
+        txnId: ipnData.txn_id,
+        ipnCallbackData: ipnData,
+        isVerified: true
+      });
+
+      // Update order status based on payment status
+      if (ipnData.payment_status === 'finished') {
+        await storage.updateOrder(ipnData.order_id, {
+          paymentStatus: 'completed',
+          updatedAt: new Date()
+        });
+        
+        // Process sale completion for fee calculation
+        await processSaleCompletion(ipnData.order_id);
+      } else if (['failed', 'refunded', 'expired'].includes(ipnData.payment_status)) {
+        await storage.updateOrder(ipnData.order_id, {
+          paymentStatus: 'failed',
+          updatedAt: new Date()
+        });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error processing crypto IPN:", error);
+      res.status(500).json({ message: "Failed to process IPN" });
+    }
+  });
+
+  // Get available cryptocurrencies
+  app.get("/api/crypto/currencies", async (req, res) => {
+    try {
+      const response = await fetch('https://api.nowpayments.io/v1/currencies', {
+        headers: {
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+        }
+      });
+
+      if (!response.ok) {
+        return res.status(500).json({ message: "Failed to fetch currencies" });
+      }
+
+      const data = await response.json();
+      
+      // Filter to popular cryptocurrencies for better UX
+      const popularCryptos = ['btc', 'eth', 'usdc', 'usdt', 'bnb', 'ltc', 'doge', 'ada', 'sol', 'matic'];
+      const filteredCurrencies = data.currencies?.filter(currency => 
+        popularCryptos.includes(currency.toLowerCase())
+      ) || [];
+
+      res.json({ currencies: filteredCurrencies });
+    } catch (error) {
+      console.error("Error fetching crypto currencies:", error);
+      res.status(500).json({ message: "Failed to fetch crypto currencies" });
+    }
+  });
+
+  // Get minimum payment amount for a currency
+  app.get("/api/crypto/minimum/:currency", async (req, res) => {
+    try {
+      const { currency } = req.params;
+
+      const response = await fetch(`https://api.nowpayments.io/v1/min-amount?currency_from=${currency}&currency_to=usd`, {
+        headers: {
+          'x-api-key': process.env.NOWPAYMENTS_API_KEY
+        }
+      });
+
+      if (!response.ok) {
+        return res.status(500).json({ message: "Failed to fetch minimum amount" });
+      }
+
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching minimum amount:", error);
+      res.status(500).json({ message: "Failed to fetch minimum amount" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
