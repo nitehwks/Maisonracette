@@ -195,6 +195,41 @@ export const cryptoPaymentNotifications = pgTable("crypto_payment_notifications"
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Store subscriptions table for $15/month billing
+export const storeSubscriptions = pgTable("store_subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sellerId: varchar("seller_id").references(() => sellers.id).notNull(),
+  stripeCustomerId: varchar("stripe_customer_id").notNull(), // Stripe customer ID for the seller
+  stripeSubscriptionId: varchar("stripe_subscription_id").notNull(), // Stripe subscription ID
+  stripePriceId: varchar("stripe_price_id").notNull(), // Stripe price ID for $15/month
+  subscriptionStatus: varchar("subscription_status").notNull().default("trialing"), // trialing, active, past_due, canceled, unpaid
+  currentPeriodStart: timestamp("current_period_start").notNull(),
+  currentPeriodEnd: timestamp("current_period_end").notNull(),
+  trialEnd: timestamp("trial_end"), // End of free trial (first month)
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  monthlyAmount: decimal("monthly_amount", { precision: 10, scale: 2 }).notNull().default("15.00"), // $15/month
+  totalPaid: decimal("total_paid", { precision: 10, scale: 2 }).default("0.00"), // Total amount paid
+  lastPaymentDate: timestamp("last_payment_date"),
+  nextPaymentDate: timestamp("next_payment_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Subscription invoices table to track billing history
+export const subscriptionInvoices = pgTable("subscription_invoices", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  subscriptionId: varchar("subscription_id").references(() => storeSubscriptions.id).notNull(),
+  stripeInvoiceId: varchar("stripe_invoice_id").notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  currency: varchar("currency").notNull().default("USD"),
+  invoiceStatus: varchar("invoice_status").notNull(), // draft, open, paid, void, uncollectible
+  billingReason: varchar("billing_reason").notNull(), // subscription_cycle, subscription_create, subscription_update
+  periodStart: timestamp("period_start").notNull(),
+  periodEnd: timestamp("period_end").notNull(),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas for authentication
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
@@ -213,6 +248,8 @@ export const insertPayoutSchema = createInsertSchema(payouts).omit({ id: true, c
 export const insertPlatformFeeSchema = createInsertSchema(platformFees).omit({ id: true, createdAt: true });
 export const insertSiteBankAccountSchema = createInsertSchema(siteBankAccount).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertCryptoPaymentNotificationSchema = createInsertSchema(cryptoPaymentNotifications).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertStoreSubscriptionSchema = createInsertSchema(storeSubscriptions).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSubscriptionInvoiceSchema = createInsertSchema(subscriptionInvoices).omit({ id: true, createdAt: true });
 
 // Additional schemas for account settings
 export const updateProfileSchema = z.object({
@@ -263,6 +300,10 @@ export type SiteBankAccount = typeof siteBankAccount.$inferSelect;
 export type InsertSiteBankAccount = z.infer<typeof insertSiteBankAccountSchema>;
 export type CryptoPaymentNotification = typeof cryptoPaymentNotifications.$inferSelect;
 export type InsertCryptoPaymentNotification = z.infer<typeof insertCryptoPaymentNotificationSchema>;
+export type StoreSubscription = typeof storeSubscriptions.$inferSelect;
+export type InsertStoreSubscription = z.infer<typeof insertStoreSubscriptionSchema>;
+export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect;
+export type InsertSubscriptionInvoice = z.infer<typeof insertSubscriptionInvoiceSchema>;
 
 // Extended types for API responses
 export type ProductWithSeller = Product & { seller: Seller | null };
