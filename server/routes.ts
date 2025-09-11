@@ -592,6 +592,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin: Update store status
+  app.patch("/api/admin/sellers/:id/status", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const sellerId = req.params.id;
+      const { status } = req.body;
+      
+      if (!["pending", "approved", "suspended", "rejected"].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+      
+      const updatedSeller = await storage.updateSeller(sellerId, { status });
+      
+      if (!updatedSeller) {
+        return res.status(404).json({ message: "Store not found" });
+      }
+      
+      res.json(updatedSeller);
+    } catch (error) {
+      console.error("Error updating store status:", error);
+      res.status(500).json({ message: "Failed to update store status" });
+    }
+  });
+
   // Seller applications
   app.post("/api/apply", async (req, res) => {
     try {

@@ -214,15 +214,10 @@ export default function Dashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Button 
-                    className="w-full bg-burgundy-600 hover:bg-burgundy-700"
-                    data-testid="button-store-settings"
-                    onClick={() => toast({
-                      title: "Coming Soon",
-                      description: "Store settings panel is coming soon!",
-                    })}
-                  >
-                    Store Settings
+                  <Button asChild className="w-full bg-burgundy-600 hover:bg-burgundy-700" data-testid="button-store-settings">
+                    <Link href="/manage-stores">
+                      Store Settings
+                    </Link>
                   </Button>
                 </CardContent>
               </Card>

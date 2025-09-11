@@ -17,7 +17,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Package, Plus, Edit, Trash2, ArrowLeft, DollarSign } from "lucide-react";
 import { insertProductSchema } from "@shared/schema";
-import type { ProductWithSeller, Category } from "@shared/schema";
+import type { ProductWithSeller, Category, Seller } from "@shared/schema";
 import { z } from "zod";
 
 // Form schema for creating/editing products
@@ -32,10 +32,23 @@ export default function ManageProducts() {
   const { user } = useAuth();
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductWithSeller | null>(null);
+  
+  // Get storeId from URL params (for admin managing specific store)
+  const urlParams = new URLSearchParams(window.location.search);
+  const storeId = urlParams.get('storeId');
+  const isAdminManaging = user?.role === 'admin' && storeId;
 
-  // Fetch user's products
+  // Fetch store info if admin is managing a specific store
+  const { data: stores = [] } = useQuery<Seller[]>({
+    queryKey: ["/api/sellers"],
+    enabled: !!isAdminManaging,
+  });
+  
+  const managedStore = stores.find((store: Seller) => store.id === storeId);
+
+  // Fetch products - either user's own products or specific store's products
   const { data: products = [], isLoading: productsLoading } = useQuery<ProductWithSeller[]>({
-    queryKey: ["/api/products", { sellerId: user?.id }],
+    queryKey: ["/api/products", { sellerId: storeId || user?.id }],
   });
 
   // Fetch categories for the form
@@ -143,7 +156,11 @@ export default function ManageProducts() {
   });
 
   const onCreateSubmit = (data: ProductFormData) => {
-    createProductMutation.mutate(data);
+    // When admin is managing another store, include the storeId as sellerId
+    const productData = isAdminManaging 
+      ? { ...data, sellerId: storeId }
+      : data;
+    createProductMutation.mutate(productData);
   };
 
   const onEditSubmit = (data: ProductFormData) => {
@@ -155,11 +172,11 @@ export default function ManageProducts() {
   const handleEdit = (product: ProductWithSeller) => {
     setEditingProduct(product);
     editForm.reset({
-      title: product.title ?? "",
-      description: product.description ?? "",
-      price: product.price ?? "",
-      categoryId: product.categoryId ?? "",
-      images: product.images ?? [],
+      title: product.title || "",
+      description: product.description || "",
+      price: product.price || "",
+      categoryId: product.categoryId || "",
+      images: product.images || [],
       inStock: product.inStock ?? true,
       isRacetteCollection: product.isRacetteCollection ?? false,
     });
@@ -186,17 +203,22 @@ export default function ManageProducts() {
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center space-x-4">
             <Button asChild variant="outline" size="sm" data-testid="button-back-dashboard">
-              <Link href="/dashboard">
+              <Link href={isAdminManaging ? "/manage-stores" : "/dashboard"}>
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Dashboard
+                {isAdminManaging ? "Back to Manage Stores" : "Back to Dashboard"}
               </Link>
             </Button>
             <div>
               <h1 className="text-3xl font-bold text-navy-800 flex items-center" data-testid="heading-manage-products">
                 <Package className="h-8 w-8 mr-3" />
-                Manage Products
+                {isAdminManaging ? `Manage Products - ${managedStore?.name || 'Store'}` : 'Manage Products'}
               </h1>
-              <p className="text-gray-600 mt-2">Create and manage your product listings</p>
+              <p className="text-gray-600 mt-2">
+                {isAdminManaging 
+                  ? `Managing products for ${managedStore?.name || 'selected store'} as administrator`
+                  : "Create and manage your product listings"
+                }
+              </p>
             </div>
           </div>
           
