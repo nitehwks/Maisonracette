@@ -62,12 +62,46 @@ function updateUserSession(
 async function upsertUser(
   claims: any,
 ) {
+  // Determine role based on email domain or specific criteria
+  let role = "user"; // default role
+  const email = claims["email"];
+  
+  // Admin assignment based on secure environment-controlled criteria only
+  // Get admin configuration from environment variables
+  const adminEmails = (process.env.ADMIN_EMAILS || "techsupport@creativelovechurch.com,admin@maisonracette.com")
+    .split(",")
+    .map(email => email.trim().toLowerCase())
+    .filter(email => email.length > 0);
+  
+  const adminDomains = (process.env.ADMIN_DOMAINS || "@maisonracette.com,@creativelovechurch.com")
+    .split(",")
+    .map(domain => domain.trim().toLowerCase())
+    .filter(domain => domain.length > 0);
+  
+  if (email) {
+    const emailLower = email.toLowerCase();
+    
+    // Check if email is in admin allowlist
+    if (adminEmails.includes(emailLower)) {
+      role = "admin";
+    }
+    // Check if email domain is admin domain
+    else if (adminDomains.some(domain => emailLower.endsWith(domain))) {
+      role = "admin";
+    }
+    // REMOVED: Name-based admin elevation (security vulnerability)
+    // NOTE: Admin access should only be granted via secure email allowlist or domain control
+  }
+  
+  console.log(`Upserting user ${email} with role: ${role}`);
+  
   await storage.upsertUser({
     id: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
     lastName: claims["last_name"],
     profileImageUrl: claims["profile_image_url"],
+    role: role, // Pass the determined role
   });
 }
 

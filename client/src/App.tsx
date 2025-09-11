@@ -25,6 +25,7 @@ import SystemSettings from "@/pages/system-settings";
 import ImageManager from "@/pages/image-manager";
 import Landing from "@/pages/landing";
 import Checkout from "@/pages/checkout";
+import Cart from "@/pages/cart";
 import Header from "@/components/layout/header";
 import Footer from "@/components/layout/footer";
 
@@ -54,6 +55,7 @@ function Router() {
           <Route path="/system-settings" component={SystemSettings} />
           <Route path="/image-manager" component={ImageManager} />
           <Route path="/landing" component={Landing} />
+          <Route path="/cart" component={Cart} />
           <Route path="/checkout" component={Checkout} />
           <Route component={NotFound} />
         </Switch>
