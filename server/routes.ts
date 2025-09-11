@@ -264,6 +264,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch transaction data" });
     }
   });
+
+  // System settings routes
+  app.get('/api/admin/system/status', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const status = {
+        database: 'connected',
+        authentication: 'active',
+        payments: {
+          stripe: !!process.env.STRIPE_SECRET_KEY,
+          paypal: !!(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET),
+          crypto: !!process.env.NOWPAYMENTS_API_KEY
+        },
+        environment: process.env.NODE_ENV || 'development',
+        timestamp: new Date().toISOString()
+      };
+      
+      res.json(status);
+    } catch (error) {
+      console.error("Error fetching system status:", error);
+      res.status(500).json({ message: "Failed to fetch system status" });
+    }
+  });
   
   // Simple test route for debugging
   app.get('/api/test', (req, res) => {

@@ -1,12 +1,32 @@
 import { useAuth } from "@/hooks/useAuth";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Settings, Server, Database, Shield, Zap, AlertCircle } from "lucide-react";
+import { ArrowLeft, Settings, Server, Database, Shield, Zap, AlertCircle, CheckCircle, XCircle, RefreshCw, CreditCard } from "lucide-react";
+
+interface SystemStatus {
+  database: string;
+  authentication: string;
+  payments: {
+    stripe: boolean;
+    paypal: boolean;
+    crypto: boolean;
+  };
+  environment: string;
+  timestamp: string;
+}
 
 export default function SystemSettings() {
   const { user } = useAuth();
+
+  // Fetch system status
+  const { data: systemStatus, isLoading: statusLoading, refetch: refetchStatus } = useQuery<SystemStatus>({
+    queryKey: ["/api/admin/system/status"],
+    enabled: user?.role === 'admin',
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
 
   // Check admin access
   if (user?.role !== 'admin') {
@@ -52,34 +72,73 @@ export default function SystemSettings() {
           {/* System Status */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center">
-                <Server className="h-5 w-5 mr-2" />
-                System Status
+              <CardTitle className="flex items-center justify-between">
+                <div className="flex items-center">
+                  <Server className="h-5 w-5 mr-2" />
+                  System Status
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => refetchStatus()}
+                  disabled={statusLoading}
+                  data-testid="button-refresh-status"
+                >
+                  <RefreshCw className={`h-4 w-4 ${statusLoading ? 'animate-spin' : ''}`} />
+                </Button>
               </CardTitle>
-              <CardDescription>Current system health and configuration</CardDescription>
+              <CardDescription>
+                Current system health and configuration
+                {systemStatus?.timestamp && (
+                  <span className="block text-xs text-gray-500 mt-1">
+                    Last updated: {new Date(systemStatus.timestamp).toLocaleTimeString()}
+                  </span>
+                )}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center">
-                  <Database className="h-4 w-4 mr-2 text-green-500" />
-                  Database
-                </span>
-                <Badge className="bg-green-100 text-green-700" data-testid="status-database">Connected</Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center">
-                  <Shield className="h-4 w-4 mr-2 text-green-500" />
-                  Authentication
-                </span>
-                <Badge className="bg-green-100 text-green-700" data-testid="status-auth">Active</Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center">
-                  <Zap className="h-4 w-4 mr-2 text-green-500" />
-                  Payment Processing
-                </span>
-                <Badge className="bg-green-100 text-green-700" data-testid="status-payments">Operational</Badge>
-              </div>
+              {statusLoading ? (
+                <div className="text-center py-4 text-gray-500">Loading system status...</div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <Database className={`h-4 w-4 mr-2 ${systemStatus?.database === 'connected' ? 'text-green-500' : 'text-red-500'}`} />
+                      Database
+                    </span>
+                    <Badge 
+                      className={systemStatus?.database === 'connected' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} 
+                      data-testid="status-database"
+                    >
+                      {systemStatus?.database === 'connected' ? 'Connected' : 'Disconnected'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <Shield className={`h-4 w-4 mr-2 ${systemStatus?.authentication === 'active' ? 'text-green-500' : 'text-red-500'}`} />
+                      Authentication
+                    </span>
+                    <Badge 
+                      className={systemStatus?.authentication === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} 
+                      data-testid="status-auth"
+                    >
+                      {systemStatus?.authentication === 'active' ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <Zap className={`h-4 w-4 mr-2 text-blue-500`} />
+                      Environment
+                    </span>
+                    <Badge 
+                      className={systemStatus?.environment === 'production' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'} 
+                      data-testid="status-environment"
+                    >
+                      {systemStatus?.environment || 'Unknown'}
+                    </Badge>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -129,21 +188,51 @@ export default function SystemSettings() {
           <Card>
             <CardHeader>
               <CardTitle>Payment Integrations</CardTitle>
-              <CardDescription>Connected payment services</CardDescription>
+              <CardDescription>Connected payment services status</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span>Stripe (Cards)</span>
-                <Badge className="bg-green-100 text-green-700">Connected</Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>PayPal</span>
-                <Badge className="bg-green-100 text-green-700">Connected</Badge>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Cryptocurrency</span>
-                <Badge className="bg-green-100 text-green-700">Ready</Badge>
-              </div>
+              {statusLoading ? (
+                <div className="text-center py-4 text-gray-500">Loading integration status...</div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <CreditCard className={`h-4 w-4 mr-2 ${systemStatus?.payments.stripe ? 'text-green-500' : 'text-red-500'}`} />
+                      Stripe (Cards)
+                    </span>
+                    <Badge 
+                      className={systemStatus?.payments.stripe ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} 
+                      data-testid="status-stripe"
+                    >
+                      {systemStatus?.payments.stripe ? 'Connected' : 'Not Connected'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <Shield className={`h-4 w-4 mr-2 ${systemStatus?.payments.paypal ? 'text-green-500' : 'text-red-500'}`} />
+                      PayPal
+                    </span>
+                    <Badge 
+                      className={systemStatus?.payments.paypal ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} 
+                      data-testid="status-paypal"
+                    >
+                      {systemStatus?.payments.paypal ? 'Connected' : 'Not Connected'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center">
+                      <Zap className={`h-4 w-4 mr-2 ${systemStatus?.payments.crypto ? 'text-green-500' : 'text-red-500'}`} />
+                      Cryptocurrency (NOWPayments)
+                    </span>
+                    <Badge 
+                      className={systemStatus?.payments.crypto ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'} 
+                      data-testid="status-crypto"
+                    >
+                      {systemStatus?.payments.crypto ? 'Ready' : 'Not Configured'}
+                    </Badge>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>

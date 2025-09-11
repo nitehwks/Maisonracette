@@ -261,7 +261,7 @@ export class DatabaseStorage implements IStorage {
       .insert(users)
       .values(userData)
       .onConflictDoUpdate({
-        target: users.id,
+        target: users.email, // Use email as conflict target since email is unique and used for authentication
         set: {
           ...userData,
           updatedAt: new Date(),
