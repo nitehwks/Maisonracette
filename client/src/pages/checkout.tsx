@@ -13,10 +13,25 @@ import { useLocation } from 'wouter';
 // Make sure to call `loadStripe` outside of a component's render to avoid
 // recreating the `Stripe` object on every render.
 const stripePublicKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY || import.meta.env.TESTING_VITE_STRIPE_PUBLIC_KEY;
+
+let stripePromise: Promise<any> | null = null;
+let stripeConfigError: string | null = null;
+
 if (!stripePublicKey) {
-  throw new Error('Missing required Stripe key: VITE_STRIPE_PUBLIC_KEY or TESTING_VITE_STRIPE_PUBLIC_KEY');
+  stripeConfigError = 'Missing required Stripe key: VITE_STRIPE_PUBLIC_KEY or TESTING_VITE_STRIPE_PUBLIC_KEY';
+  console.error(stripeConfigError);
+} else if (stripePublicKey.startsWith('sk_')) {
+  stripeConfigError = 'Invalid Stripe configuration: Secret key detected in frontend environment. Please use a publishable key (starts with pk_) for VITE_STRIPE_PUBLIC_KEY or TESTING_VITE_STRIPE_PUBLIC_KEY.';
+  console.error(stripeConfigError);
+} else if (!stripePublicKey.startsWith('pk_')) {
+  stripeConfigError = 'Warning: Stripe key does not start with pk_. Please ensure you are using a valid publishable key.';
+  console.warn(stripeConfigError);
+  // Still try to load Stripe even with warning
+  stripePromise = loadStripe(stripePublicKey);
+} else {
+  // Valid publishable key
+  stripePromise = loadStripe(stripePublicKey);
 }
-const stripePromise = loadStripe(stripePublicKey);
 
 const CheckoutForm = ({ onSuccess }: { onSuccess: () => void }) => {
   const stripe = useStripe();
@@ -174,9 +189,16 @@ export default function Checkout() {
               
               <TabsContent value="card" className="mt-6">
                 {clientSecret && (
-                  <Elements stripe={stripePromise} options={{ clientSecret }}>
-                    <CheckoutForm onSuccess={handlePaymentSuccess} />
-                  </Elements>
+                  stripeConfigError ? (
+                    <div className="text-center py-8 text-red-600">
+                      <p className="mb-2">Stripe payment is currently unavailable.</p>
+                      <p className="text-sm text-gray-600">{stripeConfigError}</p>
+                    </div>
+                  ) : (
+                    <Elements stripe={stripePromise} options={{ clientSecret }}>
+                      <CheckoutForm onSuccess={handlePaymentSuccess} />
+                    </Elements>
+                  )
                 )}
               </TabsContent>
               
