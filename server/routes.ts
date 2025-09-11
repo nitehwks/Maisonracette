@@ -146,13 +146,122 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Admin routes for user management
+  // Admin user management routes
   app.get('/api/admin/users', isAuthenticated, requireAdmin, async (req, res) => {
     try {
-      // TODO: Implement user management endpoints for admin
-      res.status(501).json({ message: "User management not yet implemented" });
+      const users = await storage.getAllUsers();
+      res.json(users);
     } catch (error) {
-      console.error("Error in admin route:", error);
+      console.error("Error fetching users:", error);
       res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.patch('/api/admin/users/:id/role', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { role } = req.body;
+      
+      if (!['user', 'content_provider', 'admin'].includes(role)) {
+        return res.status(400).json({ message: "Invalid role" });
+      }
+      
+      const updatedUser = await storage.updateUser(id, { role });
+      
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating user role:", error);
+      res.status(500).json({ message: "Failed to update user role" });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const userData = (req as any).userData;
+      
+      // Prevent deleting yourself
+      if (id === userData.id) {
+        return res.status(400).json({ message: "Cannot delete your own account" });
+      }
+      
+      const success = await storage.deleteUser(id);
+      
+      if (!success) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      res.json({ message: "User deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      res.status(500).json({ message: "Failed to delete user" });
+    }
+  });
+
+  // Payment analytics routes
+  app.get('/api/admin/analytics/overview', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      // Get payment stats from platform fees
+      const platformFees = await storage.getAllPlatformFees();
+      const storeSubscriptions = await storage.getAllStoreSubscriptionsWithSellers();
+      
+      // Calculate totals
+      const totalRevenue = platformFees.reduce((sum: number, fee: any) => sum + parseFloat(fee.platformFee), 0);
+      const totalTransactions = platformFees.length;
+      const activeSubscriptions = storeSubscriptions.filter(sub => sub.subscriptionStatus === 'active').length;
+      const totalSubscriptionRevenue = activeSubscriptions * 15; // $15/month
+      
+      // Group by month for trend data
+      const monthlyData = platformFees.reduce((acc: Record<string, number>, fee: any) => {
+        const month = fee.createdAt ? new Date(fee.createdAt).toISOString().substring(0, 7) : 'unknown';
+        acc[month] = (acc[month] || 0) + parseFloat(fee.platformFee);
+        return acc;
+      }, {} as Record<string, number>);
+
+      const monthlyRevenue = Object.entries(monthlyData)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-6) // Last 6 months
+        .map(([month, revenue]) => ({ month, revenue }));
+
+      res.json({
+        totalRevenue: totalRevenue.toFixed(2),
+        totalTransactions,
+        activeSubscriptions,
+        totalSubscriptionRevenue: totalSubscriptionRevenue.toFixed(2),
+        monthlyRevenue,
+        feeStructure: {
+          first5Sales: "10%",
+          sales6Plus: "20%",
+          monthlySubscription: "$15.00"
+        }
+      });
+    } catch (error) {
+      console.error("Error fetching analytics overview:", error);
+      res.status(500).json({ message: "Failed to fetch analytics data" });
+    }
+  });
+
+  app.get('/api/admin/analytics/transactions', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const platformFees = await storage.getAllPlatformFees();
+      const transactions = platformFees.map((fee: any) => ({
+        id: fee.id,
+        sellerId: fee.sellerId,
+        orderAmount: fee.orderAmount,
+        platformFee: fee.platformFee,
+        sellerAmount: fee.sellerAmount,
+        feeRate: fee.feeRate,
+        createdAt: fee.createdAt
+      }));
+      
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching transactions:", error);
+      res.status(500).json({ message: "Failed to fetch transaction data" });
     }
   });
   

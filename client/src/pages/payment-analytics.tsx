@@ -1,11 +1,65 @@
 import { useAuth } from "@/hooks/useAuth";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, BarChart3, CreditCard, DollarSign, TrendingUp, AlertCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ArrowLeft, BarChart3, CreditCard, DollarSign, TrendingUp, AlertCircle, Activity, Users } from "lucide-react";
+
+interface AnalyticsData {
+  totalRevenue: string;
+  totalTransactions: number;
+  activeSubscriptions: number;
+  totalSubscriptionRevenue: string;
+  monthlyRevenue: { month: string; revenue: number }[];
+  feeStructure: {
+    first5Sales: string;
+    sales6Plus: string;
+    monthlySubscription: string;
+  };
+}
+
+interface Transaction {
+  id: string;
+  sellerId: string;
+  orderAmount: string;
+  platformFee: string;
+  sellerAmount: string;
+  feeRate: string;
+  createdAt: string;
+}
 
 export default function PaymentAnalytics() {
   const { user } = useAuth();
+
+  // Fetch analytics overview
+  const { data: analytics, isLoading: analyticsLoading, error: analyticsError } = useQuery<AnalyticsData>({
+    queryKey: ["/api/admin/analytics/overview"],
+    enabled: user?.role === 'admin',
+  });
+
+  // Fetch recent transactions
+  const { data: transactions = [], isLoading: transactionsLoading } = useQuery<Transaction[]>({
+    queryKey: ["/api/admin/analytics/transactions"],
+    enabled: user?.role === 'admin',
+  });
+
+  const formatCurrency = (amount: string | number) => {
+    const value = typeof amount === 'string' ? parseFloat(amount) : amount;
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+    }).format(value);
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
 
   // Check admin access
   if (user?.role !== 'admin') {
@@ -19,6 +73,28 @@ export default function PaymentAnalytics() {
             <Link href="/dashboard">
               <Button className="mt-4" data-testid="button-back-dashboard">Back to Dashboard</Button>
             </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (analyticsLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-cream-50 to-cream-100 flex items-center justify-center">
+        <div className="text-navy-800">Loading analytics...</div>
+      </div>
+    );
+  }
+
+  if (analyticsError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-cream-50 to-cream-100 flex items-center justify-center">
+        <Card className="max-w-md mx-auto">
+          <CardContent className="py-8 text-center">
+            <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold text-red-600 mb-4">Error Loading Data</h2>
+            <p className="text-gray-600">Failed to load analytics data. Please try again.</p>
           </CardContent>
         </Card>
       </div>
@@ -47,68 +123,160 @@ export default function PaymentAnalytics() {
           </div>
         </div>
 
-        {/* Coming Soon Card */}
-        <Card className="max-w-4xl mx-auto">
+        {/* Analytics Overview */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+              <DollarSign className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold" data-testid="text-total-revenue">
+                {analytics ? formatCurrency(analytics.totalRevenue) : '$0.00'}
+              </div>
+              <p className="text-xs text-muted-foreground">Platform fees collected</p>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Transactions</CardTitle>
+              <Activity className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold" data-testid="text-total-transactions">
+                {analytics?.totalTransactions || 0}
+              </div>
+              <p className="text-xs text-muted-foreground">Total completed</p>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Active Subscriptions</CardTitle>
+              <Users className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold" data-testid="text-active-subscriptions">
+                {analytics?.activeSubscriptions || 0}
+              </div>
+              <p className="text-xs text-muted-foreground">Monthly subscriptions</p>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Subscription Revenue</CardTitle>
+              <CreditCard className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold" data-testid="text-subscription-revenue">
+                {analytics ? formatCurrency(analytics.totalSubscriptionRevenue) : '$0.00'}
+              </div>
+              <p className="text-xs text-muted-foreground">Monthly recurring</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Fee Structure */}
+        <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center">
-              <BarChart3 className="h-6 w-6 mr-2" />
-              Payment Analytics Dashboard
+              <BarChart3 className="h-5 w-5 mr-2" />
+              Fee Structure
             </CardTitle>
-            <CardDescription>
-              Comprehensive payment tracking and financial insights
-            </CardDescription>
+            <CardDescription>Current platform fee configuration</CardDescription>
           </CardHeader>
-          <CardContent className="text-center py-8">
-            <div className="space-y-6">
-              <div className="p-6 bg-green-50 rounded-lg">
-                <TrendingUp className="h-12 w-12 text-green-500 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-green-700 mb-2">Analytics Coming Soon</h3>
-                <p className="text-green-600">
-                  Advanced payment analytics and reporting features are in development.
-                </p>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 bg-blue-50 rounded-lg">
+                <h4 className="font-medium text-blue-700">First 5 Sales</h4>
+                <p className="text-2xl font-bold text-blue-600">{analytics?.feeStructure.first5Sales || '10%'}</p>
+                <p className="text-sm text-blue-600">Platform fee</p>
               </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
-                <div className="p-4 border rounded-lg">
-                  <DollarSign className="h-8 w-8 text-gray-400 mb-3 mx-auto" />
-                  <h4 className="font-medium text-gray-700">Revenue Tracking</h4>
-                  <p className="text-sm text-gray-500 mt-1">Monitor platform revenue and fees</p>
-                </div>
-                <div className="p-4 border rounded-lg">
-                  <CreditCard className="h-8 w-8 text-gray-400 mb-3 mx-auto" />
-                  <h4 className="font-medium text-gray-700">Payment Methods</h4>
-                  <p className="text-sm text-gray-500 mt-1">Track usage across payment types</p>
-                </div>
-                <div className="p-4 border rounded-lg">
-                  <BarChart3 className="h-8 w-8 text-gray-400 mb-3 mx-auto" />
-                  <h4 className="font-medium text-gray-700">Transaction Reports</h4>
-                  <p className="text-sm text-gray-500 mt-1">Detailed transaction analytics</p>
-                </div>
+              <div className="p-4 bg-green-50 rounded-lg">
+                <h4 className="font-medium text-green-700">Sales 6+</h4>
+                <p className="text-2xl font-bold text-green-600">{analytics?.feeStructure.sales6Plus || '20%'}</p>
+                <p className="text-sm text-green-600">Platform fee</p>
               </div>
+              <div className="p-4 bg-purple-50 rounded-lg">
+                <h4 className="font-medium text-purple-700">Monthly Subscription</h4>
+                <p className="text-2xl font-bold text-purple-600">{analytics?.feeStructure.monthlySubscription || '$15.00'}</p>
+                <p className="text-sm text-purple-600">Per store/month</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <h4 className="font-medium text-blue-700 mb-2">Planned Features:</h4>
-                <ul className="text-sm text-blue-600 space-y-1">
-                  <li>• Real-time payment tracking</li>
-                  <li>• Fee structure analytics (10% first 5 sales, 20% thereafter)</li>
-                  <li>• Monthly subscription revenue ($15/month tracking)</li>
-                  <li>• Cryptocurrency payment insights</li>
-                  <li>• Export capabilities for financial reports</li>
-                </ul>
+        {/* Recent Transactions */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between">
+              <div className="flex items-center">
+                <Activity className="h-5 w-5 mr-2" />
+                Recent Transactions
               </div>
-
-              <div className="mt-6">
-                <Link href="/manage-stores">
-                  <Button className="mr-4" data-testid="button-manage-stores">
-                    Manage Stores Instead
-                  </Button>
-                </Link>
-                <Link href="/dashboard">
-                  <Button variant="outline" data-testid="button-dashboard">
-                    Return to Dashboard
-                  </Button>
-                </Link>
+              <Badge variant="outline" data-testid="text-transaction-count">
+                {transactions.length} transactions
+              </Badge>
+            </CardTitle>
+            <CardDescription>Latest platform fee transactions</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {transactionsLoading ? (
+              <div className="text-center py-8 text-gray-500">Loading transactions...</div>
+            ) : transactions.length > 0 ? (
+              <div className="space-y-4">
+                {transactions.slice(0, 10).map((transaction) => (
+                  <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg" data-testid={`transaction-${transaction.id}`}>
+                    <div>
+                      <p className="font-medium" data-testid={`text-order-amount-${transaction.id}`}>
+                        Order: {formatCurrency(transaction.orderAmount)}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        {formatDate(transaction.createdAt)} • Rate: {transaction.feeRate}%
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium text-green-600" data-testid={`text-platform-fee-${transaction.id}`}>
+                        +{formatCurrency(transaction.platformFee)}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        Seller: {formatCurrency(transaction.sellerAmount)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
+            ) : (
+              <div className="text-center py-8">
+                <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-600 mb-2">No Transactions Yet</h3>
+                <p className="text-gray-500">Transaction data will appear here once payments are processed.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        
+        {/* Action Buttons */}
+        <Card className="mt-6">
+          <CardContent className="py-6">
+            <div className="flex justify-center space-x-4">
+              <Link href="/manage-stores">
+                <Button data-testid="button-manage-stores">
+                  Manage Stores
+                </Button>
+              </Link>
+              <Link href="/manage-users">
+                <Button variant="outline" data-testid="button-manage-users">
+                  Manage Users
+                </Button>
+              </Link>
+              <Link href="/dashboard">
+                <Button variant="outline" data-testid="button-dashboard">
+                  Return to Dashboard
+                </Button>
+              </Link>
             </div>
           </CardContent>
         </Card>

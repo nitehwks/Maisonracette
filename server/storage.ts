@@ -24,8 +24,10 @@ import {
 export interface IStorage {
   // Users (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
+  getAllUsers(): Promise<User[]>;
   upsertUser(user: UpsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<UpsertUser>): Promise<User | undefined>;
+  deleteUser(id: string): Promise<boolean>;
   getUserByUsername(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
 
@@ -88,6 +90,7 @@ export interface IStorage {
   
   // Platform Fees
   createPlatformFee(fee: InsertPlatformFee): Promise<PlatformFee>;
+  getAllPlatformFees(): Promise<PlatformFee[]>;
   updatePlatformFeeByOrderId(orderId: string, updates: Partial<PlatformFee>): Promise<PlatformFee | undefined>;
   
   // Crypto payment notifications
@@ -292,6 +295,16 @@ export class DatabaseStorage implements IStorage {
       .values(insertUser)
       .returning();
     return user;
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    const allUsers = await db.select().from(users).orderBy(desc(users.createdAt));
+    return allUsers;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    const result = await db.delete(users).where(eq(users.id, id));
+    return (result.rowCount ?? 0) > 0;
   }
 
   // Seller operations
@@ -889,6 +902,10 @@ export class DatabaseStorage implements IStorage {
       .values(insertFee)
       .returning();
     return fee;
+  }
+
+  async getAllPlatformFees(): Promise<PlatformFee[]> {
+    return await db.select().from(platformFees).orderBy(desc(platformFees.createdAt));
   }
 
   async updatePlatformFeeByOrderId(orderId: string, updates: Partial<PlatformFee>): Promise<PlatformFee | undefined> {
