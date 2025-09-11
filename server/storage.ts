@@ -6,12 +6,16 @@ import {
   type BlogPost, type InsertBlogPost,
   type CartItem, type InsertCartItem, type CartItemWithProduct,
   type SellerApplication, type InsertSellerApplication,
-  type NewsletterSubscriber, type InsertNewsletterSubscriber
+  type NewsletterSubscriber, type InsertNewsletterSubscriber,
+  type Order, type InsertOrder,
+  type OrderItem, type InsertOrderItem,
+  type PlatformFee, type InsertPlatformFee
 } from "@shared/schema";
 import { eq, like, and, desc } from "drizzle-orm";
 import { db } from "./db";
 import { 
-  users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers 
+  users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers,
+  orders, orderItems, platformFees
 } from "@shared/schema";
 
 export interface IStorage {
@@ -70,6 +74,16 @@ export interface IStorage {
   // Newsletter
   subscribeToNewsletter(subscriber: InsertNewsletterSubscriber): Promise<NewsletterSubscriber>;
   getNewsletterSubscribers(): Promise<NewsletterSubscriber[]>;
+
+  // Orders and Payments
+  getOrder(id: string): Promise<Order | undefined>;
+  createOrder(order: InsertOrder): Promise<Order>;
+  updateOrder(id: string, updates: Partial<Order>): Promise<Order | undefined>;
+  createOrderItems(items: InsertOrderItem[]): Promise<OrderItem[]>;
+  
+  // Platform Fees
+  createPlatformFee(fee: InsertPlatformFee): Promise<PlatformFee>;
+  updatePlatformFeeByOrderId(orderId: string, updates: Partial<PlatformFee>): Promise<PlatformFee | undefined>;
 }
 
 // Database Storage implementation for authentication and persistence
@@ -328,6 +342,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -366,6 +382,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -406,6 +424,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -445,6 +465,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -484,6 +506,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -523,6 +547,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -562,6 +588,8 @@ export class DatabaseStorage implements IStorage {
           bannerImage: sellers.bannerImage,
           socialLinks: sellers.socialLinks,
           status: sellers.status,
+          salesCount: sellers.salesCount,
+          totalEarnings: sellers.totalEarnings,
           createdAt: sellers.createdAt,
         }
       })
@@ -775,6 +803,54 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(newsletterSubscribers)
       .where(eq(newsletterSubscribers.subscribed, true))
       .orderBy(desc(newsletterSubscribers.createdAt));
+  }
+
+  // Order operations
+  async getOrder(id: string): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order;
+  }
+
+  async createOrder(insertOrder: InsertOrder): Promise<Order> {
+    const [order] = await db
+      .insert(orders)
+      .values(insertOrder)
+      .returning();
+    return order;
+  }
+
+  async updateOrder(id: string, updates: Partial<Order>): Promise<Order | undefined> {
+    const [order] = await db
+      .update(orders)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(orders.id, id))
+      .returning();
+    return order;
+  }
+
+  async createOrderItems(items: InsertOrderItem[]): Promise<OrderItem[]> {
+    return await db
+      .insert(orderItems)
+      .values(items)
+      .returning();
+  }
+
+  // Platform fee operations
+  async createPlatformFee(insertFee: InsertPlatformFee): Promise<PlatformFee> {
+    const [fee] = await db
+      .insert(platformFees)
+      .values(insertFee)
+      .returning();
+    return fee;
+  }
+
+  async updatePlatformFeeByOrderId(orderId: string, updates: Partial<PlatformFee>): Promise<PlatformFee | undefined> {
+    const [fee] = await db
+      .update(platformFees)
+      .set(updates)
+      .where(eq(platformFees.orderId, orderId))
+      .returning();
+    return fee;
   }
 }
 

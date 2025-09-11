@@ -15,6 +15,24 @@ import {
   insertSellerApplicationSchema,
   insertNewsletterSubscriberSchema
 } from "@shared/schema";
+import { 
+  calculatePlatformFee,
+  createOrderWithFees,
+  processSaleCompletion,
+  getSalesStats,
+  getFeeRatePreview,
+  simulateFeesForSales
+} from "./utils/feeCalculation";
+import Stripe from "stripe";
+import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault } from "./paypal";
+
+// Initialize Stripe
+if (!process.env.STRIPE_SECRET_KEY) {
+  throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY');
+}
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+  apiVersion: "2023-10-16",
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication middleware
@@ -56,6 +74,157 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     return req.session.id;
   };
+
+  // Payment processing routes
+  
+  // Stripe payment routes
+  app.post("/api/create-payment-intent", async (req, res) => {
+    try {
+      const { amount, sellerId } = req.body;
+      
+      if (!amount || !sellerId) {
+        return res.status(400).json({ error: "Amount and sellerId are required" });
+      }
+      
+      // Calculate platform fees
+      const feeBreakdown = await calculatePlatformFee(sellerId, amount);
+      
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(parseFloat(amount) * 100), // Convert to cents
+        currency: "usd",
+        metadata: {
+          sellerId,
+          platformFee: feeBreakdown.platformFee.toString(),
+          sellerAmount: feeBreakdown.sellerAmount.toString()
+        }
+      });
+      
+      res.json({ 
+        clientSecret: paymentIntent.client_secret,
+        feeBreakdown: {
+          orderAmount: feeBreakdown.orderAmount.toString(),
+          platformFee: feeBreakdown.platformFee.toString(),
+          sellerAmount: feeBreakdown.sellerAmount.toString(),
+          feeRate: feeBreakdown.feeRate
+        }
+      });
+    } catch (error: any) {
+      console.error("Error creating payment intent:", error);
+      res.status(500).json({ error: "Failed to create payment intent: " + error.message });
+    }
+  });
+  
+  // PayPal payment routes
+  app.get("/api/paypal/setup", loadPaypalDefault);
+  app.post("/api/paypal/order", createPaypalOrder);
+  app.post("/api/paypal/order/:orderID/capture", capturePaypalOrder);
+  
+  // Fee calculation and order management routes
+  app.post("/api/fees/calculate", async (req, res) => {
+    try {
+      const { sellerId, amount } = req.body;
+      
+      if (!sellerId || !amount) {
+        return res.status(400).json({ error: "sellerId and amount are required" });
+      }
+      
+      const feeBreakdown = await calculatePlatformFee(sellerId, amount);
+      
+      res.json({
+        orderAmount: feeBreakdown.orderAmount.toString(),
+        feeRate: feeBreakdown.feeRate,
+        platformFee: feeBreakdown.platformFee.toString(),
+        sellerAmount: feeBreakdown.sellerAmount.toString()
+      });
+    } catch (error: any) {
+      console.error("Error calculating fees:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.get("/api/sellers/:id/stats", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const stats = await getSalesStats(id);
+      
+      res.json({
+        sellerId: stats.sellerId,
+        salesCount: stats.salesCount,
+        totalEarnings: stats.totalEarnings.toString(),
+        currentFeeRate: stats.currentFeeRate,
+        salesUntilNextTier: stats.salesUntilNextTier
+      });
+    } catch (error: any) {
+      console.error("Error getting seller stats:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.get("/api/sellers/:id/fee-preview", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const preview = await getFeeRatePreview(id);
+      
+      res.json({
+        currentRate: preview.currentRate,
+        nextRate: preview.nextRate,
+        salesUntilNextTier: preview.salesUntilNextTier
+      });
+    } catch (error: any) {
+      console.error("Error getting fee preview:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.post("/api/orders", async (req, res) => {
+    try {
+      const orderData = req.body;
+      const order = await createOrderWithFees(orderData);
+      
+      res.json(order);
+    } catch (error: any) {
+      console.error("Error creating order:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.post("/api/orders/:id/complete", async (req, res) => {
+    try {
+      const { id } = req.params;
+      await processSaleCompletion(id);
+      
+      res.json({ message: "Sale completed successfully" });
+    } catch (error: any) {
+      console.error("Error completing sale:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  app.post("/api/fees/simulate", async (req, res) => {
+    try {
+      const { sellerId, saleAmounts } = req.body;
+      
+      if (!sellerId || !Array.isArray(saleAmounts)) {
+        return res.status(400).json({ error: "sellerId and saleAmounts array are required" });
+      }
+      
+      const simulation = await simulateFeesForSales(sellerId, saleAmounts);
+      
+      res.json({
+        sellerId: sellerId,
+        sales: simulation.map((sale: any) => ({
+          saleNumber: sale.saleNumber,
+          amount: sale.amount.toString(),
+          feeRate: sale.feeRate,
+          platformFee: sale.platformFee.toString(),
+          sellerAmount: sale.sellerAmount.toString()
+        }))
+      });
+    } catch (error: any) {
+      console.error("Error simulating fees:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
 
   // Categories
   app.get("/api/categories", async (req, res) => {
@@ -329,6 +498,127 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(subscribers);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch newsletter subscribers" });
+    }
+  });
+
+  // Fee Calculation API Routes
+  
+  // Calculate platform fee for a seller and amount
+  app.post("/api/fees/calculate", async (req, res) => {
+    try {
+      const { sellerId, orderAmount } = req.body;
+      
+      if (!sellerId || !orderAmount) {
+        return res.status(400).json({ message: "sellerId and orderAmount are required" });
+      }
+      
+      const feeBreakdown = await calculatePlatformFee(sellerId, orderAmount);
+      res.json({
+        orderAmount: feeBreakdown.orderAmount.toString(),
+        feeRate: feeBreakdown.feeRate,
+        platformFee: feeBreakdown.platformFee.toString(),
+        sellerAmount: feeBreakdown.sellerAmount.toString()
+      });
+    } catch (error) {
+      console.error("Error calculating platform fee:", error);
+      res.status(500).json({ message: "Failed to calculate platform fee" });
+    }
+  });
+  
+  // Get sales statistics for a seller
+  app.get("/api/sellers/:id/stats", async (req, res) => {
+    try {
+      const sellerId = req.params.id;
+      const stats = await getSalesStats(sellerId);
+      
+      res.json({
+        sellerId: stats.sellerId,
+        salesCount: stats.salesCount,
+        totalEarnings: stats.totalEarnings.toString(),
+        currentFeeRate: stats.currentFeeRate,
+        salesUntilNextTier: stats.salesUntilNextTier
+      });
+    } catch (error) {
+      console.error("Error fetching seller stats:", error);
+      res.status(500).json({ message: "Failed to fetch seller stats" });
+    }
+  });
+  
+  // Get fee rate preview for a seller
+  app.get("/api/sellers/:id/fee-preview", async (req, res) => {
+    try {
+      const sellerId = req.params.id;
+      const preview = await getFeeRatePreview(sellerId);
+      
+      res.json(preview);
+    } catch (error) {
+      console.error("Error fetching fee preview:", error);
+      res.status(500).json({ message: "Failed to fetch fee preview" });
+    }
+  });
+  
+  // Create order with calculated fees
+  app.post("/api/orders", async (req, res) => {
+    try {
+      const orderData = req.body;
+      
+      // Validate required fields
+      const requiredFields = ['sellerId', 'totalAmount', 'paymentMethod'];
+      const missingFields = requiredFields.filter(field => !orderData[field]);
+      
+      if (missingFields.length > 0) {
+        return res.status(400).json({ 
+          message: `Missing required fields: ${missingFields.join(', ')}` 
+        });
+      }
+      
+      const order = await createOrderWithFees(orderData);
+      res.json(order);
+    } catch (error) {
+      console.error("Error creating order:", error);
+      res.status(500).json({ message: "Failed to create order" });
+    }
+  });
+  
+  // Process sale completion (update seller stats)
+  app.post("/api/orders/:id/complete", async (req, res) => {
+    try {
+      const orderId = req.params.id;
+      
+      await processSaleCompletion(orderId);
+      res.json({ success: true, message: "Sale completion processed successfully" });
+    } catch (error) {
+      console.error("Error processing sale completion:", error);
+      res.status(500).json({ message: "Failed to process sale completion" });
+    }
+  });
+  
+  // Simulate fees for multiple sales (useful for projections)
+  app.post("/api/fees/simulate", async (req, res) => {
+    try {
+      const { sellerId, saleAmounts } = req.body;
+      
+      if (!sellerId || !Array.isArray(saleAmounts)) {
+        return res.status(400).json({ 
+          message: "sellerId and saleAmounts array are required" 
+        });
+      }
+      
+      const simulation = await simulateFeesForSales(sellerId, saleAmounts);
+      
+      // Convert Decimal objects to strings for JSON response
+      const formattedSimulation = simulation.map(sale => ({
+        saleNumber: sale.saleNumber,
+        amount: sale.amount.toString(),
+        feeRate: sale.feeRate,
+        platformFee: sale.platformFee.toString(),
+        sellerAmount: sale.sellerAmount.toString()
+      }));
+      
+      res.json(formattedSimulation);
+    } catch (error) {
+      console.error("Error simulating fees:", error);
+      res.status(500).json({ message: "Failed to simulate fees" });
     }
   });
 
