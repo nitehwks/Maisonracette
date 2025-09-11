@@ -10,13 +10,14 @@ import {
   type Order, type InsertOrder,
   type OrderItem, type InsertOrderItem,
   type PlatformFee, type InsertPlatformFee,
-  type CryptoPaymentNotification, type InsertCryptoPaymentNotification
+  type CryptoPaymentNotification, type InsertCryptoPaymentNotification,
+  type StoreSubscription, type InsertStoreSubscription
 } from "@shared/schema";
 import { eq, like, and, desc } from "drizzle-orm";
 import { db } from "./db";
 import { 
   users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers,
-  orders, orderItems, platformFees, cryptoPaymentNotifications
+  orders, orderItems, platformFees, cryptoPaymentNotifications, storeSubscriptions
 } from "@shared/schema";
 
 export interface IStorage {
@@ -87,6 +88,21 @@ export interface IStorage {
   // Platform Fees
   createPlatformFee(fee: InsertPlatformFee): Promise<PlatformFee>;
   updatePlatformFeeByOrderId(orderId: string, updates: Partial<PlatformFee>): Promise<PlatformFee | undefined>;
+  
+  // Crypto payment notifications
+  getCryptoPaymentNotification(paymentId: string): Promise<CryptoPaymentNotification | null>;
+  createCryptoPaymentNotification(notification: InsertCryptoPaymentNotification): Promise<CryptoPaymentNotification>;
+  updateCryptoPaymentNotificationStatus(
+    paymentId: string,
+    status: string,
+    updates: Partial<InsertCryptoPaymentNotification>
+  ): Promise<void>;
+  
+  // Store subscriptions
+  getStoreSubscription(sellerId: string): Promise<StoreSubscription | null>;
+  createStoreSubscription(subscription: InsertStoreSubscription): Promise<StoreSubscription>;
+  updateStoreSubscriptionStatus(subscriptionId: string, updates: Partial<InsertStoreSubscription>): Promise<void>;
+  getStoreSubscriptionById(subscriptionId: string): Promise<StoreSubscription | null>;
 }
 
 // Database Storage implementation for authentication and persistence
@@ -899,6 +915,57 @@ export class DatabaseStorage implements IStorage {
       .from(cryptoPaymentNotifications)
       .where(eq(cryptoPaymentNotifications.orderId, orderId))
       .orderBy(desc(cryptoPaymentNotifications.createdAt));
+  }
+
+  async getCryptoPaymentNotification(paymentId: string): Promise<CryptoPaymentNotification | null> {
+    const [notification] = await db
+      .select()
+      .from(cryptoPaymentNotifications)
+      .where(eq(cryptoPaymentNotifications.paymentId, paymentId));
+    return notification || null;
+  }
+
+  async updateCryptoPaymentNotificationStatus(
+    paymentId: string,
+    status: string,
+    updates: Partial<InsertCryptoPaymentNotification>
+  ): Promise<void> {
+    await db
+      .update(cryptoPaymentNotifications)
+      .set({ ...updates, paymentStatus: status, updatedAt: new Date() })
+      .where(eq(cryptoPaymentNotifications.paymentId, paymentId));
+  }
+
+  // Store subscription operations
+  async getStoreSubscription(sellerId: string): Promise<StoreSubscription | null> {
+    const [subscription] = await db
+      .select()
+      .from(storeSubscriptions)
+      .where(eq(storeSubscriptions.sellerId, sellerId));
+    return subscription || null;
+  }
+
+  async createStoreSubscription(insertSubscription: InsertStoreSubscription): Promise<StoreSubscription> {
+    const [subscription] = await db
+      .insert(storeSubscriptions)
+      .values(insertSubscription)
+      .returning();
+    return subscription;
+  }
+
+  async updateStoreSubscriptionStatus(subscriptionId: string, updates: Partial<InsertStoreSubscription>): Promise<void> {
+    await db
+      .update(storeSubscriptions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(storeSubscriptions.id, subscriptionId));
+  }
+
+  async getStoreSubscriptionById(subscriptionId: string): Promise<StoreSubscription | null> {
+    const [subscription] = await db
+      .select()
+      .from(storeSubscriptions)
+      .where(eq(storeSubscriptions.id, subscriptionId));
+    return subscription || null;
   }
 }
 

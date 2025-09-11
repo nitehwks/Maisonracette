@@ -164,6 +164,239 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
+  // Store Subscription Management Routes
+  
+  // Create or ensure Stripe subscription product exists
+  app.post("/api/subscriptions/setup-product", async (req, res) => {
+    try {
+      // Check if product already exists by searching
+      const products = await stripe.products.list({
+        active: true,
+        limit: 100
+      });
+      
+      let subscriptionProduct = products.data.find(p => p.metadata?.type === 'store_subscription');
+      
+      if (!subscriptionProduct) {
+        // Create the product
+        subscriptionProduct = await stripe.products.create({
+          name: 'Monthly Store Subscription',
+          description: 'Monthly subscription fee for store access on Maison Racette marketplace',
+          metadata: {
+            type: 'store_subscription'
+          }
+        });
+      }
+      
+      // Check if price already exists
+      const prices = await stripe.prices.list({
+        product: subscriptionProduct.id,
+        active: true,
+        limit: 100
+      });
+      
+      let subscriptionPrice = prices.data.find(p => 
+        p.unit_amount === 1500 && // $15.00
+        p.currency === 'usd' && 
+        p.recurring?.interval === 'month'
+      );
+      
+      if (!subscriptionPrice) {
+        // Create the price
+        subscriptionPrice = await stripe.prices.create({
+          product: subscriptionProduct.id,
+          unit_amount: 1500, // $15.00 in cents
+          currency: 'usd',
+          recurring: {
+            interval: 'month',
+            trial_period_days: 30 // First month free
+          },
+          metadata: {
+            type: 'store_subscription_monthly'
+          }
+        });
+      }
+      
+      res.json({
+        product: subscriptionProduct,
+        price: subscriptionPrice
+      });
+    } catch (error: any) {
+      console.error("Error setting up subscription product:", error);
+      res.status(500).json({ error: "Failed to setup subscription product: " + error.message });
+    }
+  });
+  
+  // Create subscription for a store
+  app.post("/api/subscriptions/create", async (req, res) => {
+    try {
+      const { sellerId, customerEmail } = req.body;
+      
+      if (!sellerId || !customerEmail) {
+        return res.status(400).json({ error: "sellerId and customerEmail are required" });
+      }
+      
+      // Check if seller already has a subscription
+      const existingSubscription = await storage.getStoreSubscription(sellerId);
+      if (existingSubscription) {
+        return res.status(409).json({ error: "Store already has an active subscription" });
+      }
+      
+      // Get seller info
+      const seller = await storage.getSeller(sellerId);
+      if (!seller) {
+        return res.status(404).json({ error: "Seller not found" });
+      }
+      
+      // Create or get Stripe customer
+      let customer;
+      const existingCustomers = await stripe.customers.list({
+        email: customerEmail,
+        limit: 1
+      });
+      
+      if (existingCustomers.data.length > 0) {
+        customer = existingCustomers.data[0];
+      } else {
+        customer = await stripe.customers.create({
+          email: customerEmail,
+          name: `${seller.firstName} ${seller.lastName}`,
+          metadata: {
+            sellerId: seller.id
+          }
+        });
+      }
+      
+      // Get the subscription price
+      const prices = await stripe.prices.list({
+        active: true,
+        limit: 100
+      });
+      
+      const subscriptionPrice = prices.data.find(p => 
+        p.unit_amount === 1500 && 
+        p.currency === 'usd' && 
+        p.recurring?.interval === 'month' &&
+        p.metadata?.type === 'store_subscription_monthly'
+      );
+      
+      if (!subscriptionPrice) {
+        return res.status(500).json({ error: "Subscription price not found. Please setup the subscription product first." });
+      }
+      
+      // Create the subscription with trial
+      const subscription = await stripe.subscriptions.create({
+        customer: customer.id,
+        items: [
+          {
+            price: subscriptionPrice.id,
+          },
+        ],
+        trial_period_days: 30, // First month free
+        metadata: {
+          sellerId: seller.id
+        }
+      });
+      
+      // Store subscription in database
+      const subscriptionData = {
+        sellerId: seller.id,
+        stripeCustomerId: customer.id,
+        stripeSubscriptionId: subscription.id,
+        stripePriceId: subscriptionPrice.id,
+        subscriptionStatus: subscription.status as string,
+        currentPeriodStart: new Date(subscription.current_period_start * 1000),
+        currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+        trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : null,
+        cancelAtPeriodEnd: subscription.cancel_at_period_end,
+        monthlyAmount: "15.00",
+        totalPaid: "0.00"
+      };
+      
+      await storage.createStoreSubscription(subscriptionData);
+      
+      res.json({
+        subscription: subscription,
+        customer: customer,
+        message: "Subscription created successfully with 30-day free trial"
+      });
+    } catch (error: any) {
+      console.error("Error creating subscription:", error);
+      res.status(500).json({ error: "Failed to create subscription: " + error.message });
+    }
+  });
+  
+  // Get subscription status for a store
+  app.get("/api/subscriptions/store/:sellerId", async (req, res) => {
+    try {
+      const { sellerId } = req.params;
+      
+      const subscription = await storage.getStoreSubscription(sellerId);
+      if (!subscription) {
+        return res.status(404).json({ error: "No subscription found for this store" });
+      }
+      
+      // Get latest status from Stripe
+      const stripeSubscription = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+      
+      // Update local status if different
+      if (stripeSubscription.status !== subscription.subscriptionStatus) {
+        await storage.updateStoreSubscriptionStatus(subscription.id, {
+          subscriptionStatus: stripeSubscription.status,
+          currentPeriodStart: new Date(stripeSubscription.current_period_start * 1000),
+          currentPeriodEnd: new Date(stripeSubscription.current_period_end * 1000),
+          trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
+          cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end
+        });
+      }
+      
+      res.json({
+        subscription: {
+          ...subscription,
+          subscriptionStatus: stripeSubscription.status,
+          currentPeriodStart: new Date(stripeSubscription.current_period_start * 1000),
+          currentPeriodEnd: new Date(stripeSubscription.current_period_end * 1000),
+          trialEnd: stripeSubscription.trial_end ? new Date(stripeSubscription.trial_end * 1000) : null,
+          cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end
+        },
+        stripeSubscription: stripeSubscription
+      });
+    } catch (error: any) {
+      console.error("Error getting subscription:", error);
+      res.status(500).json({ error: "Failed to get subscription: " + error.message });
+    }
+  });
+  
+  // Cancel subscription at period end
+  app.post("/api/subscriptions/:subscriptionId/cancel", async (req, res) => {
+    try {
+      const { subscriptionId } = req.params;
+      
+      const subscription = await storage.getStoreSubscriptionById(subscriptionId);
+      if (!subscription) {
+        return res.status(404).json({ error: "Subscription not found" });
+      }
+      
+      // Cancel at period end in Stripe
+      const updatedSubscription = await stripe.subscriptions.update(subscription.stripeSubscriptionId, {
+        cancel_at_period_end: true
+      });
+      
+      // Update local record
+      await storage.updateStoreSubscriptionStatus(subscriptionId, {
+        cancelAtPeriodEnd: true
+      });
+      
+      res.json({
+        message: "Subscription will be canceled at the end of the current billing period",
+        subscription: updatedSubscription
+      });
+    } catch (error: any) {
+      console.error("Error canceling subscription:", error);
+      res.status(500).json({ error: "Failed to cancel subscription: " + error.message });
+    }
+  });
+  
   // PayPal payment routes
   app.get("/api/paypal/setup", loadPaypalDefault);
   app.post("/api/paypal/order", createPaypalOrder);
@@ -339,6 +572,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get current user's seller account (secure endpoint)
+  app.get("/api/sellers/me", isAuthenticated, async (req: any, res) => {
+    try {
+      const user = (req as any).userData;
+      const seller = await storage.getSellerByEmail(user.email);
+      
+      if (!seller) {
+        return res.status(404).json({ message: "Seller account not found" });
+      }
+      
+      res.json(seller);
+    } catch (error) {
+      console.error("Error fetching current user's seller account:", error);
+      res.status(500).json({ message: "Failed to fetch seller account" });
+    }
+  });
+
   app.get("/api/sellers/:id", async (req, res) => {
     try {
       const seller = await storage.getSeller(req.params.id);
@@ -463,8 +713,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Application not found" });
       }
       
+      // If approved, create a Stripe subscription automatically
+      if (status === 'approved') {
+        try {
+          // Get the seller record to get the seller ID
+          const seller = await storage.getSellerByEmail(application.email);
+          
+          if (seller) {
+            // Check if subscription already exists
+            const existingSubscription = await storage.getStoreSubscription(seller.id);
+            
+            if (!existingSubscription) {
+              // Create or get Stripe customer
+              let customer;
+              const existingCustomers = await stripe.customers.list({
+                email: application.email,
+                limit: 1
+              });
+              
+              if (existingCustomers.data.length > 0) {
+                customer = existingCustomers.data[0];
+              } else {
+                customer = await stripe.customers.create({
+                  email: application.email,
+                  name: application.name,
+                  metadata: {
+                    sellerId: seller.id,
+                    applicationId: application.id
+                  }
+                });
+              }
+              
+              // Get the subscription price
+              const prices = await stripe.prices.list({
+                active: true,
+                limit: 100
+              });
+              
+              const subscriptionPrice = prices.data.find(p => 
+                p.unit_amount === 1500 && 
+                p.currency === 'usd' && 
+                p.recurring?.interval === 'month' &&
+                p.metadata?.type === 'store_subscription_monthly'
+              );
+              
+              if (subscriptionPrice) {
+                // Create the subscription with trial
+                const subscription = await stripe.subscriptions.create({
+                  customer: customer.id,
+                  items: [
+                    {
+                      price: subscriptionPrice.id,
+                    },
+                  ],
+                  trial_period_days: 30, // First month free
+                  metadata: {
+                    sellerId: seller.id,
+                    applicationId: application.id
+                  }
+                });
+                
+                // Store subscription in database
+                const subscriptionData = {
+                  sellerId: seller.id,
+                  stripeCustomerId: customer.id,
+                  stripeSubscriptionId: subscription.id,
+                  stripePriceId: subscriptionPrice.id,
+                  subscriptionStatus: subscription.status as string,
+                  currentPeriodStart: new Date(subscription.current_period_start * 1000),
+                  currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+                  trialEnd: subscription.trial_end ? new Date(subscription.trial_end * 1000) : null,
+                  cancelAtPeriodEnd: subscription.cancel_at_period_end,
+                  monthlyAmount: "15.00",
+                  totalPaid: "0.00"
+                };
+                
+                await storage.createStoreSubscription(subscriptionData);
+                
+                console.log(`✅ Subscription created for approved seller: ${seller.id} (${application.name})`);
+              } else {
+                console.warn("⚠️  Subscription price not found - seller approved but subscription not created");
+              }
+            }
+          }
+        } catch (subscriptionError) {
+          console.error("Error creating subscription for approved seller:", subscriptionError);
+          // Don't fail the application approval if subscription creation fails
+        }
+      }
+      
       res.json(application);
     } catch (error) {
+      console.error("Error updating seller application:", error);
       res.status(500).json({ message: "Failed to update application" });
     }
   });

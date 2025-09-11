@@ -4,7 +4,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Upload, Settings, BarChart3, Users, Package, LogOut } from "lucide-react";
+import { Upload, Settings, BarChart3, Users, Package, LogOut, CreditCard, Calendar, CheckCircle, AlertCircle, Clock } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
+import type { Seller, StoreSubscription } from "@shared/schema";
+
+// Define subscription response type
+interface SubscriptionResponse {
+  subscription: StoreSubscription;
+}
+
+// Define subscription status type
+type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete' | 'incomplete_expired' | 'unpaid';
 
 export default function Dashboard() {
   const { toast } = useToast();
@@ -43,6 +54,22 @@ export default function Dashboard() {
 
   const isContentProvider = user?.role === "content_provider" || user?.role === "admin";
   const isAdmin = user?.role === "admin";
+
+  // Get current user's seller account (secure endpoint)
+  const { data: sellerAccount, isLoading: sellerLoading, error: sellerError } = useQuery<Seller>({
+    queryKey: ['/api/sellers/me'],
+    enabled: isContentProvider,
+    retry: false // Don't retry if no seller account exists
+  });
+  
+  // Get subscription data if user has a seller account
+  const { data: subscriptionResponse, isLoading: subscriptionLoading, error: subscriptionError } = useQuery<SubscriptionResponse>({
+    queryKey: ['/api/subscriptions/store', sellerAccount?.id],
+    enabled: !!sellerAccount?.id,
+    retry: false // Don't retry if no subscription exists
+  });
+  
+  const subscription = subscriptionResponse?.subscription;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-cream-50 to-cream-100">
@@ -173,6 +200,169 @@ export default function Dashboard() {
                   </Button>
                 </CardContent>
               </Card>
+
+              {/* Store Subscription Billing */}
+              {sellerAccount && (
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer" data-testid="card-store-billing">
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <CreditCard className="h-5 w-5 mr-2 text-burgundy-600" />
+                      Store Billing
+                    </CardTitle>
+                    <CardDescription>
+                      Manage your monthly store subscription ($15/month)
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {subscriptionLoading ? (
+                      <div className="text-sm text-gray-600" data-testid="text-subscription-loading">
+                        <Clock className="h-4 w-4 inline mr-2 animate-spin" />
+                        Loading subscription...
+                      </div>
+                    ) : subscription ? (
+                      <div className="space-y-3" data-testid="container-subscription-active">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Status:</span>
+                          <Badge
+                            variant={
+                              subscription.subscriptionStatus === 'active' ? 'default' :
+                              subscription.subscriptionStatus === 'trialing' ? 'secondary' :
+                              subscription.subscriptionStatus === 'past_due' ? 'destructive' :
+                              'outline'
+                            }
+                            data-testid="badge-subscription-status"
+                          >
+                            {subscription.subscriptionStatus === 'trialing' && (
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                            )}
+                            {subscription.subscriptionStatus === 'trialing' ? 'Free Trial' :
+                             subscription.subscriptionStatus === 'active' ? 'Active' :
+                             subscription.subscriptionStatus === 'past_due' ? 'Past Due' :
+                             subscription.subscriptionStatus}
+                          </Badge>
+                        </div>
+                        
+                        {subscription.trialEnd && subscription.subscriptionStatus === 'trialing' && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">Trial ends:</span>
+                            <span className="text-sm text-gray-600" data-testid="text-trial-end">
+                              <Calendar className="h-3 w-3 inline mr-1" />
+                              {new Date(subscription.trialEnd).toLocaleDateString()}
+                            </span>
+                          </div>
+                        )}
+                        
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">Monthly fee:</span>
+                          <span className="text-sm font-semibold text-green-600" data-testid="text-monthly-fee">
+                            ${subscription.monthlyAmount}
+                          </span>
+                        </div>
+                        
+                        {subscription.subscriptionStatus === 'active' && subscription.currentPeriodEnd && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">Next billing:</span>
+                            <span className="text-sm text-gray-600" data-testid="text-next-billing">
+                              {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
+                            </span>
+                          </div>
+                        )}
+                        
+                        {subscription.cancelAtPeriodEnd && (
+                          <div className="text-sm text-orange-600 font-medium" data-testid="text-cancellation-notice">
+                            <AlertCircle className="h-3 w-3 inline mr-1" />
+                            Subscription will cancel at period end
+                          </div>
+                        )}
+                        
+                        <Button 
+                          variant="outline" 
+                          className="w-full mt-4"
+                          data-testid="button-manage-subscription"
+                          onClick={() => toast({
+                            title: "Coming Soon",
+                            description: "Subscription management interface is coming soon!",
+                          })}
+                        >
+                          Manage Subscription
+                        </Button>
+                      </div>
+                    ) : (
+                      /* Empty state for no subscription */
+                      <div className="space-y-4" data-testid="container-subscription-empty">
+                        <div className="text-center p-6 bg-cream-50 rounded-lg border-2 border-dashed border-cream-200">
+                          <CreditCard className="h-12 w-12 mx-auto text-burgundy-300 mb-4" />
+                          <h3 className="text-sm font-semibold text-navy-800 mb-2" data-testid="heading-no-subscription">
+                            No Active Subscription
+                          </h3>
+                          <p className="text-xs text-gray-600 mb-4" data-testid="text-subscription-description">
+                            Start your store subscription to unlock full marketplace access. Get your first month free!
+                          </p>
+                          
+                          <div className="bg-white rounded-lg p-4 mb-4 border border-cream-200">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-sm font-medium">Monthly subscription:</span>
+                              <span className="text-lg font-bold text-burgundy-600" data-testid="text-subscription-price">$15.00</span>
+                            </div>
+                            <div className="flex items-center text-xs text-green-600 mb-2">
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              <span data-testid="text-trial-offer">30-day free trial included</span>
+                            </div>
+                            <ul className="text-xs text-gray-600 space-y-1">
+                              <li data-testid="text-feature-1">• Full marketplace access</li>
+                              <li data-testid="text-feature-2">• Unlimited product listings</li>
+                              <li data-testid="text-feature-3">• Customer analytics</li>
+                              <li data-testid="text-feature-4">• Priority support</li>
+                            </ul>
+                          </div>
+                          
+                          <Button 
+                            className="w-full bg-burgundy-600 hover:bg-burgundy-700"
+                            data-testid="button-start-subscription"
+                            onClick={() => toast({
+                              title: "Coming Soon",
+                              description: "Subscription setup is coming soon! You'll be able to start your free trial.",
+                            })}
+                          >
+                            Start Free Trial
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+              
+              {/* Show subscription setup for content providers without seller account */}
+              {isContentProvider && !sellerLoading && !sellerAccount && (
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer" data-testid="card-seller-setup">
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <Upload className="h-5 w-5 mr-2 text-burgundy-600" />
+                      Setup Store
+                    </CardTitle>
+                    <CardDescription>
+                      Create your seller account to start selling
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-center p-4">
+                      <p className="text-sm text-gray-600 mb-4" data-testid="text-seller-setup-description">
+                        You need to create a seller account before you can manage store billing.
+                      </p>
+                      <Button 
+                        asChild
+                        className="w-full bg-burgundy-600 hover:bg-burgundy-700"
+                        data-testid="button-create-seller"
+                      >
+                        <Link href="/join">
+                          Apply to Become a Seller
+                        </Link>
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </>
           )}
 
