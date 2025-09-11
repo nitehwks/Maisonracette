@@ -22,6 +22,11 @@ export const users = pgTable("users", {
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
   role: varchar("role").notNull().default("user"), // user, content_provider, admin
+  stripeCustomerId: varchar("stripe_customer_id"),
+  stripeAccountId: varchar("stripe_account_id"), // For sellers to receive payouts
+  paypalMerchantId: varchar("paypal_merchant_id"), // For PayPal payouts
+  bankAccountId: varchar("bank_account_id"), // For direct bank transfers
+  cryptoWalletAddress: varchar("crypto_wallet_address"), // For crypto payouts
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -36,6 +41,8 @@ export const sellers = pgTable("sellers", {
   bannerImage: text("banner_image"),
   socialLinks: jsonb("social_links").$type<Record<string, string>>(),
   status: text("status").notNull().default("pending"), // pending, approved, rejected
+  salesCount: integer("sales_count").default(0), // Track sales for fee calculation
+  totalEarnings: decimal("total_earnings", { precision: 10, scale: 2 }).default("0.00"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -103,6 +110,67 @@ export const newsletterSubscribers = pgTable("newsletter_subscribers", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Payment and transaction tables
+export const orders = pgTable("orders", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  sellerId: varchar("seller_id").references(() => sellers.id),
+  totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).notNull(),
+  platformFee: decimal("platform_fee", { precision: 10, scale: 2 }).notNull(),
+  sellerAmount: decimal("seller_amount", { precision: 10, scale: 2 }).notNull(),
+  paymentMethod: varchar("payment_method").notNull(), // stripe, paypal, crypto, bank
+  paymentStatus: varchar("payment_status").notNull().default("pending"), // pending, completed, failed, refunded
+  stripePaymentIntentId: varchar("stripe_payment_intent_id"),
+  paypalOrderId: varchar("paypal_order_id"),
+  cryptoTransactionId: varchar("crypto_transaction_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const orderItems = pgTable("order_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderId: varchar("order_id").references(() => orders.id),
+  productId: varchar("product_id").references(() => products.id),
+  quantity: integer("quantity").notNull(),
+  price: decimal("price", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const payouts = pgTable("payouts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sellerId: varchar("seller_id").references(() => sellers.id),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  payoutMethod: varchar("payout_method").notNull(), // stripe, paypal, bank, crypto
+  status: varchar("status").notNull().default("pending"), // pending, completed, failed
+  stripeTransferId: varchar("stripe_transfer_id"),
+  paypalPayoutId: varchar("paypal_payout_id"),
+  bankTransactionId: varchar("bank_transaction_id"),
+  cryptoTransactionId: varchar("crypto_transaction_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  processedAt: timestamp("processed_at"),
+});
+
+export const platformFees = pgTable("platform_fees", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderId: varchar("order_id").references(() => orders.id),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  feeRate: decimal("fee_rate", { precision: 5, scale: 2 }).notNull(), // 10.00 or 20.00
+  status: varchar("status").notNull().default("collected"), // collected, pending
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const siteBankAccount = pgTable("site_bank_account", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  bankName: varchar("bank_name").notNull(),
+  accountNumber: varchar("account_number").notNull(),
+  routingNumber: varchar("routing_number").notNull(),
+  accountHolderName: varchar("account_holder_name").notNull(),
+  stripeAccountId: varchar("stripe_account_id"), // For Stripe bank transfers
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas for authentication
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
@@ -113,6 +181,13 @@ export const insertBlogPostSchema = createInsertSchema(blogPosts).omit({ id: tru
 export const insertCartItemSchema = createInsertSchema(cartItems).omit({ id: true, createdAt: true });
 export const insertSellerApplicationSchema = createInsertSchema(sellerApplications).omit({ id: true, createdAt: true, status: true });
 export const insertNewsletterSubscriberSchema = createInsertSchema(newsletterSubscribers).omit({ id: true, createdAt: true, subscribed: true });
+
+// Payment system insert schemas
+export const insertOrderSchema = createInsertSchema(orders).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: true, createdAt: true });
+export const insertPayoutSchema = createInsertSchema(payouts).omit({ id: true, createdAt: true, processedAt: true });
+export const insertPlatformFeeSchema = createInsertSchema(platformFees).omit({ id: true, createdAt: true });
+export const insertSiteBankAccountSchema = createInsertSchema(siteBankAccount).omit({ id: true, createdAt: true, updatedAt: true });
 
 // Types for authentication
 export type User = typeof users.$inferSelect;
@@ -133,6 +208,21 @@ export type InsertSellerApplication = z.infer<typeof insertSellerApplicationSche
 export type NewsletterSubscriber = typeof newsletterSubscribers.$inferSelect;
 export type InsertNewsletterSubscriber = z.infer<typeof insertNewsletterSubscriberSchema>;
 
+// Payment system types
+export type Order = typeof orders.$inferSelect;
+export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type InsertOrderItem = z.infer<typeof insertOrderItemSchema>;
+export type Payout = typeof payouts.$inferSelect;
+export type InsertPayout = z.infer<typeof insertPayoutSchema>;
+export type PlatformFee = typeof platformFees.$inferSelect;
+export type InsertPlatformFee = z.infer<typeof insertPlatformFeeSchema>;
+export type SiteBankAccount = typeof siteBankAccount.$inferSelect;
+export type InsertSiteBankAccount = z.infer<typeof insertSiteBankAccountSchema>;
+
 // Extended types for API responses
 export type ProductWithSeller = Product & { seller: Seller | null };
 export type CartItemWithProduct = CartItem & { product: ProductWithSeller };
+export type OrderWithItems = Order & { items: (OrderItem & { product: Product })[] };
+export type OrderWithSeller = Order & { seller: Seller | null };
+export type PayoutWithSeller = Payout & { seller: Seller };
