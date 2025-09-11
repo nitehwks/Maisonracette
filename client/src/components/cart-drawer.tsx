@@ -8,6 +8,7 @@ import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useLocation } from "wouter";
 import type { CartItemWithProduct } from "@shared/schema";
 
 interface CartDrawerProps {
@@ -16,6 +17,7 @@ interface CartDrawerProps {
 
 export default function CartDrawer({ children }: CartDrawerProps) {
   const [open, setOpen] = useState(false);
+  const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -102,7 +104,13 @@ export default function CartDrawer({ children }: CartDrawerProps) {
               <p className="text-muted-foreground mb-4">
                 Add some beautiful creations from our marketplace
               </p>
-              <Button onClick={() => setOpen(false)} data-testid="button-continue-shopping">
+              <Button 
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/marketplace");
+                }} 
+                data-testid="button-continue-shopping"
+              >
                 Continue Shopping
               </Button>
             </div>

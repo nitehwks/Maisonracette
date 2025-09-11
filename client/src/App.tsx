@@ -14,6 +14,7 @@ import Product from "@/pages/product";
 import Seller from "@/pages/seller";
 import Contact from "@/pages/contact";
 import FAQ from "@/pages/faq";
+import Dashboard from "@/pages/dashboard";
 import Header from "@/components/layout/header";
 import Footer from "@/components/layout/footer";
 
@@ -33,6 +34,7 @@ function Router() {
           <Route path="/seller/:id" component={Seller} />
           <Route path="/contact" component={Contact} />
           <Route path="/faq" component={FAQ} />
+          <Route path="/dashboard" component={Dashboard} />
           <Route component={NotFound} />
         </Switch>
       </main>

@@ -1,5 +1,5 @@
 import { 
-  type User, type InsertUser,
+  type User, type InsertUser, type UpsertUser,
   type Seller, type InsertSeller,
   type Category, type InsertCategory,
   type Product, type InsertProduct, type ProductWithSeller,
@@ -8,12 +8,17 @@ import {
   type SellerApplication, type InsertSellerApplication,
   type NewsletterSubscriber, type InsertNewsletterSubscriber
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { eq, like, and, desc } from "drizzle-orm";
+import { db } from "./db";
+import { 
+  users, sellers, categories, products, blogPosts, cartItems, sellerApplications, newsletterSubscribers 
+} from "@shared/schema";
 
 export interface IStorage {
-  // Users
+  // Users (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  getUserByUsername(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
 
   // Sellers
@@ -67,545 +72,710 @@ export interface IStorage {
   getNewsletterSubscribers(): Promise<NewsletterSubscriber[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User> = new Map();
-  private sellers: Map<string, Seller> = new Map();
-  private categories: Map<string, Category> = new Map();
-  private products: Map<string, Product> = new Map();
-  private blogPosts: Map<string, BlogPost> = new Map();
-  private cartItems: Map<string, CartItem> = new Map();
-  private sellerApplications: Map<string, SellerApplication> = new Map();
-  private newsletterSubscribers: Map<string, NewsletterSubscriber> = new Map();
-
+// Database Storage implementation for authentication and persistence
+export class DatabaseStorage implements IStorage {
   constructor() {
     this.seedData();
   }
 
-  private seedData() {
+  private async seedData() {
+    // Check if data already exists
+    const existingCategories = await db.select().from(categories).limit(1);
+    if (existingCategories.length > 0) return;
+
     // Create default categories
-    const artCategory: Category = {
-      id: randomUUID(),
-      name: "Art & Prints",
-      slug: "art-prints",
-      description: "Beautiful handmade art and prints",
-      icon: "fas fa-palette"
-    };
+    const categoryData = [
+      {
+        name: "Art & Prints",
+        slug: "art-prints",
+        description: "Beautiful handmade art and prints",
+        icon: "fas fa-palette"
+      },
+      {
+        name: "Journals & Books",
+        slug: "journals-books", 
+        description: "Faith journals and inspirational books",
+        icon: "fas fa-book"
+      },
+      {
+        name: "Digital Downloads",
+        slug: "digital-downloads",
+        description: "Digital art and printables",
+        icon: "fas fa-download"
+      },
+      {
+        name: "Faith & Reflection",
+        slug: "faith-reflection",
+        description: "Items for spiritual growth and reflection",
+        icon: "fas fa-cross"
+      }
+    ];
+
+    await db.insert(categories).values(categoryData);
     
-    const journalsCategory: Category = {
-      id: randomUUID(),
-      name: "Journals & Books",
-      slug: "journals-books", 
-      description: "Faith journals and inspirational books",
-      icon: "fas fa-book"
-    };
-
-    const digitalCategory: Category = {
-      id: randomUUID(),
-      name: "Digital Downloads",
-      slug: "digital-downloads",
-      description: "Digital art and printables",
-      icon: "fas fa-download"
-    };
-
-    const faithCategory: Category = {
-      id: randomUUID(),
-      name: "Faith & Reflection",
-      slug: "faith-reflection",
-      description: "Items for spiritual growth and reflection",
-      icon: "fas fa-cross"
-    };
-
-    [artCategory, journalsCategory, digitalCategory, faithCategory].forEach(cat => {
-      this.categories.set(cat.id, cat);
-    });
-
-    // Create Maison Racette seller
-    const maisonSeller: Seller = {
-      id: randomUUID(),
-      name: "Maison Racette",
-      email: "hello@maisonracette.com",
-      bio: "The heart of our creative house. Original works from the Racette family, crafted with love and faith.",
-      profileImage: "https://images.unsplash.com/photo-1544816155-12df9643f363?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
-      bannerImage: "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?ixlib=rb-4.0.3&w=1200&h=400&fit=crop",
-      socialLinks: { instagram: "@maisonracette", facebook: "maisonracette" },
-      status: "approved",
-      createdAt: new Date()
-    };
+    const insertedCategories = await db.select().from(categories);
+    const artCategory = insertedCategories.find(c => c.slug === "art-prints");
+    const journalsCategory = insertedCategories.find(c => c.slug === "journals-books");
 
     // Create sample sellers
-    const sarahSeller: Seller = {
-      id: randomUUID(),
-      name: "Sarah Chen",
-      email: "sarah@example.com",
-      bio: "Watercolor artist creating peaceful scenes that speak to the soul and bring tranquility to everyday moments.",
-      profileImage: "https://images.unsplash.com/photo-1568992687947-868a62a9f521?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
-      bannerImage: "https://images.unsplash.com/photo-1493612276216-ee3925520721?ixlib=rb-4.0.3&w=1200&h=400&fit=crop", 
-      socialLinks: { instagram: "@sarahchenart" },
-      status: "approved",
-      createdAt: new Date()
-    };
-
-    const alexSeller: Seller = {
-      id: randomUUID(), 
-      name: "Alex Rivera",
-      email: "alex@example.com",
-      bio: "Digital artist exploring sacred geometry and spiritual symbolism through modern digital mediums.",
-      profileImage: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
-      bannerImage: "https://images.unsplash.com/photo-1541961017774-22349e4a1262?ixlib=rb-4.0.3&w=1200&h=400&fit=crop",
-      socialLinks: { website: "alexrivera.art" },
-      status: "approved", 
-      createdAt: new Date()
-    };
-
-    [maisonSeller, sarahSeller, alexSeller].forEach(seller => {
-      this.sellers.set(seller.id, seller);
-    });
-
-    // Create sample products
-    const products: Product[] = [
+    const sellerData: InsertSeller[] = [
       {
-        id: randomUUID(),
-        sellerId: maisonSeller.id,
-        categoryId: journalsCategory.id,
-        title: "Faith Journey Journal",
-        description: "A beautifully crafted leather-bound journal for documenting your spiritual journey. Features guided prompts and scripture verses.",
-        price: "28.00",
-        images: ["https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?ixlib=rb-4.0.3&w=600&h=600&fit=crop"],
-        isDigital: false,
-        isRacetteCollection: true,
-        inStock: true,
-        featured: true,
-        createdAt: new Date()
+        userId: null,
+        name: "Maison Racette",
+        email: "hello@maisonracette.com",
+        bio: "The heart of our creative house. Original works from the Racette family, crafted with love and faith.",
+        profileImage: "https://images.unsplash.com/photo-1544816155-12df9643f363?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
+        bannerImage: "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?ixlib=rb-4.0.3&w=1200&h=400&fit=crop",
+        socialLinks: { instagram: "@maisonracette", facebook: "maisonracette" } as Record<string, string>,
+        status: "approved"
       },
       {
-        id: randomUUID(),
-        sellerId: maisonSeller.id,
-        categoryId: journalsCategory.id,
-        title: "Family Recipe Collection",
-        description: "A curated collection of beloved family recipes passed down through generations, with stories and memories included.",
-        price: "42.00",
-        images: ["https://pixabay.com/get/g4d9aa8656219b109f49c8643100696eeda53b124af4f3d1713f608e18b7f86495eccaa51913e3971f81de2baf281fc0b43b31721c4a14b908747f00291869a8d_1280.jpg"],
-        isDigital: false,
-        isRacetteCollection: true,
-        inStock: true,
-        featured: true,
-        createdAt: new Date()
+        userId: null,
+        name: "Sarah Chen", 
+        email: "sarah@example.com",
+        bio: "Watercolor artist creating peaceful scenes that speak to the soul and bring tranquility to everyday moments.",
+        profileImage: "https://images.unsplash.com/photo-1568992687947-868a62a9f521?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
+        bannerImage: "https://images.unsplash.com/photo-1493612276216-ee3925520721?ixlib=rb-4.0.3&w=1200&h=400&fit=crop",
+        socialLinks: { instagram: "@sarahchenart" } as Record<string, string>,
+        status: "approved"
       },
       {
-        id: randomUUID(),
-        sellerId: sarahSeller.id,
-        categoryId: artCategory.id,
-        title: "Mountain Sunrise - Watercolor Print",
-        description: "A peaceful watercolor painting capturing the serenity of sunrise over mountain peaks. Perfect for meditation spaces.",
-        price: "35.00",
-        images: ["https://images.unsplash.com/photo-1506905925346-21bda4d32df4?ixlib=rb-4.0.3&w=600&h=600&fit=crop"],
-        isDigital: false,
-        isRacetteCollection: false,
-        inStock: true,
-        featured: true,
-        createdAt: new Date()
-      },
-      {
-        id: randomUUID(),
-        sellerId: alexSeller.id,
-        categoryId: digitalCategory.id,
-        title: "Sacred Geometry - Digital Art",
-        description: "A stunning digital artwork exploring sacred geometric patterns and spiritual symbolism. High-resolution download included.",
-        price: "15.00",
-        images: ["https://images.unsplash.com/photo-1541961017774-22349e4a1262?ixlib=rb-4.0.3&w=600&h=600&fit=crop"],
-        isDigital: true,
-        isRacetteCollection: false,
-        inStock: true,
-        featured: false,
-        createdAt: new Date()
+        userId: null,
+        name: "Alex Rivera",
+        email: "alex@example.com", 
+        bio: "Digital artist exploring sacred geometry and spiritual symbolism through modern digital mediums.",
+        profileImage: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?ixlib=rb-4.0.3&w=400&h=400&fit=crop",
+        bannerImage: "https://images.unsplash.com/photo-1541961017774-22349e4a1262?ixlib=rb-4.0.3&w=1200&h=400&fit=crop",
+        socialLinks: { website: "alexrivera.art" } as Record<string, string>,
+        status: "approved"
       }
     ];
 
-    products.forEach(product => {
-      this.products.set(product.id, product);
-    });
+    await db.insert(sellers).values(sellerData);
+    
+    const insertedSellers = await db.select().from(sellers);
+    const maisonSeller = insertedSellers.find(s => s.name === "Maison Racette");
+    const sarahSeller = insertedSellers.find(s => s.name === "Sarah Chen");
+
+    if (maisonSeller && sarahSeller && journalsCategory && artCategory) {
+      // Create sample products
+      const productData = [
+        {
+          sellerId: maisonSeller.id,
+          categoryId: journalsCategory.id,
+          title: "Faith Journey Journal",
+          description: "A beautifully crafted leather-bound journal for documenting your spiritual journey. Features guided prompts and scripture verses.",
+          price: "28.00",
+          images: ["https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?ixlib=rb-4.0.3&w=600&h=600&fit=crop"],
+          isDigital: false,
+          isRacetteCollection: true,
+          inStock: true,
+          featured: true
+        },
+        {
+          sellerId: sarahSeller.id,
+          categoryId: artCategory.id,
+          title: "Serenity Watercolor Print",
+          description: "Peaceful watercolor landscape bringing tranquility to any space. Professionally printed on high-quality paper.",
+          price: "45.00",
+          images: ["https://images.unsplash.com/photo-1578662996442-48f60103fc96?ixlib=rb-4.0.3&w=600&h=600&fit=crop"],
+          isDigital: false,
+          isRacetteCollection: false,
+          inStock: true,
+          featured: true
+        }
+      ];
+
+      await db.insert(products).values(productData);
+    }
 
     // Create sample blog posts
-    const blogPosts: BlogPost[] = [
+    const blogData = [
       {
-        id: randomUUID(),
-        title: "Finding Creativity in Scripture",
-        slug: "finding-creativity-in-scripture",
-        excerpt: "How God's word inspires our artistic journey and fills our creative wells with purpose and meaning...",
-        content: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-        image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?ixlib=rb-4.0.3&w=600&h=400&fit=crop",
+        title: "Finding Faith in Creativity",
+        slug: "finding-faith-in-creativity",
+        excerpt: "Exploring how our creative gifts can be expressions of faith and worship.",
+        content: "In the quiet moments of creation, we often find ourselves closest to the Divine. Whether wielding a brush, crafting with our hands, or writing from the heart, creativity becomes a form of prayer...",
+        image: "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?ixlib=rb-4.0.3&w=800&h=400&fit=crop",
         category: "faith",
-        author: "Maison Racette",
-        published: true,
-        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
-      },
-      {
-        id: randomUUID(),
-        title: "Meet Emma: Calligraphy with Purpose",
-        slug: "meet-emma-calligraphy-with-purpose", 
-        excerpt: "Emma's journey from corporate life to creating hand-lettered scriptures that bring hope to thousands...",
-        content: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-        image: "https://images.unsplash.com/photo-1493612276216-ee3925520721?ixlib=rb-4.0.3&w=600&h=400&fit=crop",
-        category: "creator-story",
-        author: "Maison Racette",
-        published: true,
-        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
-      },
-      {
-        id: randomUUID(),
-        title: "The Art of Faithful Journaling",
-        slug: "the-art-of-faithful-journaling",
-        excerpt: "Practical tips for creating a journaling practice that deepens your faith and sparks creativity...",
-        content: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-        image: "https://images.unsplash.com/photo-1471107340929-a87cd0f5b5f3?ixlib=rb-4.0.3&w=600&h=400&fit=crop",
-        category: "tutorial",
-        author: "Maison Racette",
-        published: true,
-        createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+        author: "Rachel Racette",
+        published: true
       }
     ];
 
-    blogPosts.forEach(post => {
-      this.blogPosts.set(post.id, post);
-    });
+    await db.insert(blogPosts).values(blogData);
   }
 
-  // User methods
+  // User operations (required for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(user => user.username === username);
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
 
-  // Seller methods
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async getUserByUsername(email: string): Promise<User | undefined> {
+    // Updated to use email since username is no longer used
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+
+  // Seller operations
   async getSeller(id: string): Promise<Seller | undefined> {
-    return this.sellers.get(id);
+    const [seller] = await db.select().from(sellers).where(eq(sellers.id, id));
+    return seller;
   }
 
   async getSellerByEmail(email: string): Promise<Seller | undefined> {
-    return Array.from(this.sellers.values()).find(seller => seller.email === email);
+    const [seller] = await db.select().from(sellers).where(eq(sellers.email, email));
+    return seller;
   }
 
   async getSellers(): Promise<Seller[]> {
-    return Array.from(this.sellers.values());
+    return await db.select().from(sellers).orderBy(desc(sellers.createdAt));
   }
 
   async getApprovedSellers(): Promise<Seller[]> {
-    return Array.from(this.sellers.values()).filter(seller => seller.status === "approved");
+    return await db.select().from(sellers)
+      .where(eq(sellers.status, "approved"))
+      .orderBy(desc(sellers.createdAt));
   }
 
   async createSeller(insertSeller: InsertSeller): Promise<Seller> {
-    const id = randomUUID();
-    const seller: Seller = { 
-      ...insertSeller, 
-      id, 
-      createdAt: new Date(),
-      status: insertSeller.status || "pending",
-      bio: insertSeller.bio || null,
-      profileImage: insertSeller.profileImage || null,
-      bannerImage: insertSeller.bannerImage || null,
-      socialLinks: insertSeller.socialLinks || null
-    };
-    this.sellers.set(id, seller);
+    const [seller] = await db
+      .insert(sellers)
+      .values(insertSeller)
+      .returning();
     return seller;
   }
 
   async updateSeller(id: string, updates: Partial<Seller>): Promise<Seller | undefined> {
-    const seller = this.sellers.get(id);
-    if (!seller) return undefined;
-    
-    const updatedSeller = { ...seller, ...updates };
-    this.sellers.set(id, updatedSeller);
-    return updatedSeller;
+    const [seller] = await db
+      .update(sellers)
+      .set(updates)
+      .where(eq(sellers.id, id))
+      .returning();
+    return seller;
   }
 
-  // Category methods
+  // Category operations  
   async getCategories(): Promise<Category[]> {
-    return Array.from(this.categories.values());
+    return await db.select().from(categories);
   }
 
   async getCategory(id: string): Promise<Category | undefined> {
-    return this.categories.get(id);
-  }
-
-  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
-    return Array.from(this.categories.values()).find(cat => cat.slug === slug);
-  }
-
-  async createCategory(insertCategory: InsertCategory): Promise<Category> {
-    const id = randomUUID();
-    const category: Category = { 
-      ...insertCategory, 
-      id,
-      description: insertCategory.description || null,
-      icon: insertCategory.icon || null
-    };
-    this.categories.set(id, category);
+    const [category] = await db.select().from(categories).where(eq(categories.id, id));
     return category;
   }
 
-  // Product methods
+  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
+    const [category] = await db.select().from(categories).where(eq(categories.slug, slug));
+    return category;
+  }
+
+  async createCategory(insertCategory: InsertCategory): Promise<Category> {
+    const [category] = await db
+      .insert(categories)
+      .values(insertCategory)
+      .returning();
+    return category;
+  }
+
+  // Product operations
   async getProducts(): Promise<ProductWithSeller[]> {
-    const products = Array.from(this.products.values());
-    return products.map(product => ({
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async getProduct(id: string): Promise<ProductWithSeller | undefined> {
-    const product = this.products.get(id);
-    if (!product) return undefined;
-
+    const [result] = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(products.id, id));
+    
+    if (!result) return undefined;
+    
     return {
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+      ...result,
+      seller: result.seller?.id ? result.seller : null
     };
   }
 
   async getProductsBySeller(sellerId: string): Promise<ProductWithSeller[]> {
-    const products = Array.from(this.products.values()).filter(p => p.sellerId === sellerId);
-    return products.map(product => ({
-      ...product,
-      seller: this.sellers.get(sellerId) || null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(products.sellerId, sellerId))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async getProductsByCategory(categoryId: string): Promise<ProductWithSeller[]> {
-    const products = Array.from(this.products.values()).filter(p => p.categoryId === categoryId);
-    return products.map(product => ({
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(products.categoryId, categoryId))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async getRacetteProducts(): Promise<ProductWithSeller[]> {
-    const products = Array.from(this.products.values()).filter(p => p.isRacetteCollection);
-    return products.map(product => ({
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(products.isRacetteCollection, true))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async getFeaturedProducts(): Promise<ProductWithSeller[]> {
-    const products = Array.from(this.products.values()).filter(p => p.featured);
-    return products.map(product => ({
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(products.featured, true))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async searchProducts(query: string): Promise<ProductWithSeller[]> {
-    const lowerQuery = query.toLowerCase();
-    const products = Array.from(this.products.values()).filter(p => 
-      p.title.toLowerCase().includes(lowerQuery) || 
-      p.description?.toLowerCase().includes(lowerQuery)
-    );
-    return products.map(product => ({
-      ...product,
-      seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
+    const result = await db
+      .select({
+        id: products.id,
+        sellerId: products.sellerId,
+        categoryId: products.categoryId,
+        title: products.title,
+        description: products.description,
+        price: products.price,
+        images: products.images,
+        isDigital: products.isDigital,
+        isRacetteCollection: products.isRacetteCollection,
+        inStock: products.inStock,
+        featured: products.featured,
+        createdAt: products.createdAt,
+        seller: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(products)
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(like(products.title, `%${query}%`))
+      .orderBy(desc(products.createdAt));
+    
+    return result.map(item => ({
+      ...item,
+      seller: item.seller?.id ? item.seller : null
     }));
   }
 
   async createProduct(insertProduct: InsertProduct): Promise<Product> {
-    const id = randomUUID();
-    const product: Product = { 
-      ...insertProduct, 
-      id, 
-      createdAt: new Date(),
-      description: insertProduct.description || null,
-      featured: insertProduct.featured || null,
-      sellerId: insertProduct.sellerId || null,
-      categoryId: insertProduct.categoryId || null,
-      images: Array.isArray(insertProduct.images) ? insertProduct.images : null,
-      isDigital: insertProduct.isDigital || null,
-      isRacetteCollection: insertProduct.isRacetteCollection || null,
-      inStock: insertProduct.inStock || null
-    };
-    this.products.set(id, product);
+    const [product] = await db
+      .insert(products)
+      .values(insertProduct as any)
+      .returning();
     return product;
   }
 
   async updateProduct(id: string, updates: Partial<Product>): Promise<Product | undefined> {
-    const product = this.products.get(id);
-    if (!product) return undefined;
-    
-    const updatedProduct = { ...product, ...updates };
-    this.products.set(id, updatedProduct);
-    return updatedProduct;
+    const [product] = await db
+      .update(products)
+      .set(updates)
+      .where(eq(products.id, id))
+      .returning();
+    return product;
   }
 
-  // Blog methods
+  // Blog operations
   async getBlogPosts(): Promise<BlogPost[]> {
-    return Array.from(this.blogPosts.values()).sort((a, b) => 
-      new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
-    );
+    return await db.select().from(blogPosts).orderBy(desc(blogPosts.createdAt));
   }
 
   async getPublishedBlogPosts(): Promise<BlogPost[]> {
-    return Array.from(this.blogPosts.values())
-      .filter(post => post.published)
-      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+    return await db.select().from(blogPosts)
+      .where(eq(blogPosts.published, true))
+      .orderBy(desc(blogPosts.createdAt));
   }
 
   async getBlogPost(id: string): Promise<BlogPost | undefined> {
-    return this.blogPosts.get(id);
-  }
-
-  async getBlogPostBySlug(slug: string): Promise<BlogPost | undefined> {
-    return Array.from(this.blogPosts.values()).find(post => post.slug === slug);
-  }
-
-  async getBlogPostsByCategory(category: string): Promise<BlogPost[]> {
-    return Array.from(this.blogPosts.values())
-      .filter(post => post.category === category && post.published)
-      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
-  }
-
-  async createBlogPost(insertPost: InsertBlogPost): Promise<BlogPost> {
-    const id = randomUUID();
-    const post: BlogPost = { 
-      ...insertPost, 
-      id, 
-      createdAt: new Date(),
-      excerpt: insertPost.excerpt || null,
-      image: insertPost.image || null,
-      published: insertPost.published || false
-    };
-    this.blogPosts.set(id, post);
+    const [post] = await db.select().from(blogPosts).where(eq(blogPosts.id, id));
     return post;
   }
 
-  // Cart methods
+  async getBlogPostBySlug(slug: string): Promise<BlogPost | undefined> {
+    const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug));
+    return post;
+  }
+
+  async getBlogPostsByCategory(category: string): Promise<BlogPost[]> {
+    return await db.select().from(blogPosts)
+      .where(and(eq(blogPosts.category, category), eq(blogPosts.published, true)))
+      .orderBy(desc(blogPosts.createdAt));
+  }
+
+  async createBlogPost(insertPost: InsertBlogPost): Promise<BlogPost> {
+    const [post] = await db
+      .insert(blogPosts)
+      .values(insertPost)
+      .returning();
+    return post;
+  }
+
+  // Cart operations
   async getCartItems(sessionId: string): Promise<CartItemWithProduct[]> {
-    const items = Array.from(this.cartItems.values()).filter(item => item.sessionId === sessionId);
-    return items.map(item => {
-      const product = this.products.get(item.productId!);
-      const productWithSeller = product ? {
-        ...product,
-        seller: product.sellerId ? this.sellers.get(product.sellerId) || null : null
-      } : null;
-      
-      return {
-        ...item,
-        product: productWithSeller!
-      };
-    }).filter(item => item.product);
+    const result = await db
+      .select({
+        id: cartItems.id,
+        sessionId: cartItems.sessionId,
+        productId: cartItems.productId,
+        quantity: cartItems.quantity,
+        createdAt: cartItems.createdAt,
+        productData: {
+          id: products.id,
+          sellerId: products.sellerId,
+          categoryId: products.categoryId,
+          title: products.title,
+          description: products.description,
+          price: products.price,
+          images: products.images,
+          isDigital: products.isDigital,
+          isRacetteCollection: products.isRacetteCollection,
+          inStock: products.inStock,
+          featured: products.featured,
+          createdAt: products.createdAt,
+        },
+        sellerData: {
+          id: sellers.id,
+          userId: sellers.userId,
+          name: sellers.name,
+          email: sellers.email,
+          bio: sellers.bio,
+          profileImage: sellers.profileImage,
+          bannerImage: sellers.bannerImage,
+          socialLinks: sellers.socialLinks,
+          status: sellers.status,
+          createdAt: sellers.createdAt,
+        }
+      })
+      .from(cartItems)
+      .leftJoin(products, eq(cartItems.productId, products.id))
+      .leftJoin(sellers, eq(products.sellerId, sellers.id))
+      .where(eq(cartItems.sessionId, sessionId));
+    
+    return result
+      .filter(item => item.productData?.id)
+      .map(item => ({
+        id: item.id,
+        sessionId: item.sessionId,
+        productId: item.productId,
+        quantity: item.quantity,
+        createdAt: item.createdAt,
+        product: {
+          ...item.productData,
+          seller: item.sellerData?.id ? item.sellerData : null
+        }
+      })) as CartItemWithProduct[];
   }
 
   async addToCart(insertItem: InsertCartItem): Promise<CartItem> {
     // Check if item already exists in cart
-    const existingItem = Array.from(this.cartItems.values()).find(
-      item => item.sessionId === insertItem.sessionId && item.productId === insertItem.productId
-    );
+    const [existingItem] = await db
+      .select()
+      .from(cartItems)
+      .where(
+        and(
+          eq(cartItems.sessionId, insertItem.sessionId),
+          eq(cartItems.productId, insertItem.productId || "")
+        )
+      );
 
     if (existingItem) {
-      existingItem.quantity += insertItem.quantity || 1;
-      this.cartItems.set(existingItem.id, existingItem);
-      return existingItem;
+      const [updatedItem] = await db
+        .update(cartItems)
+        .set({ quantity: existingItem.quantity + (insertItem.quantity || 1) })
+        .where(eq(cartItems.id, existingItem.id))
+        .returning();
+      return updatedItem;
     }
 
-    const id = randomUUID();
-    const item: CartItem = { 
-      ...insertItem, 
-      id, 
-      createdAt: new Date(),
-      productId: insertItem.productId || null,
-      quantity: insertItem.quantity || 1
-    };
-    this.cartItems.set(id, item);
+    const [item] = await db
+      .insert(cartItems)
+      .values(insertItem)
+      .returning();
     return item;
   }
 
   async updateCartItem(id: string, quantity: number): Promise<CartItem | undefined> {
-    const item = this.cartItems.get(id);
-    if (!item) return undefined;
-    
-    item.quantity = quantity;
-    this.cartItems.set(id, item);
+    const [item] = await db
+      .update(cartItems)
+      .set({ quantity })
+      .where(eq(cartItems.id, id))
+      .returning();
     return item;
   }
 
   async removeFromCart(id: string): Promise<boolean> {
-    return this.cartItems.delete(id);
+    const result = await db.delete(cartItems).where(eq(cartItems.id, id));
+    return (result.rowCount ?? 0) > 0;
   }
 
   async clearCart(sessionId: string): Promise<boolean> {
-    const items = Array.from(this.cartItems.values()).filter(item => item.sessionId === sessionId);
-    items.forEach(item => this.cartItems.delete(item.id));
-    return true;
+    const result = await db.delete(cartItems).where(eq(cartItems.sessionId, sessionId));
+    return (result.rowCount ?? 0) >= 0;
   }
 
-  // Seller application methods
+  // Seller Application operations
   async getSellerApplications(): Promise<SellerApplication[]> {
-    return Array.from(this.sellerApplications.values()).sort((a, b) => 
-      new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
-    );
+    return await db.select().from(sellerApplications).orderBy(desc(sellerApplications.createdAt));
   }
 
   async getSellerApplication(id: string): Promise<SellerApplication | undefined> {
-    return this.sellerApplications.get(id);
+    const [application] = await db.select().from(sellerApplications).where(eq(sellerApplications.id, id));
+    return application;
   }
 
   async createSellerApplication(insertApplication: InsertSellerApplication): Promise<SellerApplication> {
-    const id = randomUUID();
-    const application: SellerApplication = { 
-      ...insertApplication, 
-      id,
-      message: insertApplication.message || null,
-      sampleImages: Array.isArray(insertApplication.sampleImages) ? insertApplication.sampleImages : null, 
-      status: "pending",
-      createdAt: new Date() 
-    };
-    this.sellerApplications.set(id, application);
+    const [application] = await db
+      .insert(sellerApplications)
+      .values(insertApplication as any)
+      .returning();
     return application;
   }
 
   async updateSellerApplicationStatus(id: string, status: string): Promise<SellerApplication | undefined> {
-    const application = this.sellerApplications.get(id);
-    if (!application) return undefined;
-    
-    application.status = status;
-    this.sellerApplications.set(id, application);
+    const [application] = await db
+      .update(sellerApplications)
+      .set({ status })
+      .where(eq(sellerApplications.id, id))
+      .returning();
     return application;
   }
 
-  // Newsletter methods
+  // Newsletter operations
   async subscribeToNewsletter(insertSubscriber: InsertNewsletterSubscriber): Promise<NewsletterSubscriber> {
-    // Check if email already exists
-    const existing = Array.from(this.newsletterSubscribers.values()).find(
-      sub => sub.email === insertSubscriber.email
-    );
-
-    if (existing) {
-      existing.subscribed = true;
-      this.newsletterSubscribers.set(existing.id, existing);
-      return existing;
-    }
-
-    const id = randomUUID();
-    const subscriber: NewsletterSubscriber = { 
-      ...insertSubscriber, 
-      id, 
-      subscribed: true,
-      createdAt: new Date() 
-    };
-    this.newsletterSubscribers.set(id, subscriber);
+    const [subscriber] = await db
+      .insert(newsletterSubscribers)
+      .values(insertSubscriber)
+      .onConflictDoUpdate({
+        target: newsletterSubscribers.email,
+        set: { subscribed: true }
+      })
+      .returning();
     return subscriber;
   }
 
   async getNewsletterSubscribers(): Promise<NewsletterSubscriber[]> {
-    return Array.from(this.newsletterSubscribers.values()).filter(sub => sub.subscribed);
+    return await db.select().from(newsletterSubscribers)
+      .where(eq(newsletterSubscribers.subscribed, true))
+      .orderBy(desc(newsletterSubscribers.createdAt));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
