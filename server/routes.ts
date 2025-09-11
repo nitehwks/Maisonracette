@@ -33,6 +33,16 @@ const stripeSecretKey = process.env.STRIPE_SECRET_KEY || process.env.TESTING_STR
 if (!stripeSecretKey) {
   throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY or TESTING_STRIPE_SECRET_KEY');
 }
+
+// Validate that we have a secret key, not a publishable key
+if (stripeSecretKey.startsWith('pk_')) {
+  throw new Error('Invalid Stripe configuration: Got publishable key instead of secret key. Secret keys should start with "sk_"');
+}
+if (!stripeSecretKey.startsWith('sk_')) {
+  console.warn('Warning: Stripe key does not start with "sk_".');
+}
+
+console.log('Initializing Stripe with configured secret key.');
 const stripe = new Stripe(stripeSecretKey, {
   apiVersion: "2023-10-16",
 });
@@ -101,7 +111,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Admin routes for user management
   app.get('/api/admin/users', isAuthenticated, requireAdmin, async (req, res) => {
-    console.log("Admin route hit - this should appear in logs");
     try {
       // TODO: Implement user management endpoints for admin
       res.status(501).json({ message: "User management not yet implemented" });
@@ -113,7 +122,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Simple test route for debugging
   app.get('/api/test', (req, res) => {
-    console.log("Test route hit - checking if routes work at all");
     res.json({ message: "Test route working", timestamp: new Date().toISOString() });
   });
 
@@ -371,21 +379,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/subscriptions/:subscriptionId/cancel", isAuthenticated, requireAdmin, async (req, res) => {
     try {
       const { subscriptionId } = req.params;
+      console.log(`Attempting to cancel subscription: ${subscriptionId}`);
       
       const subscription = await storage.getStoreSubscriptionById(subscriptionId);
       if (!subscription) {
+        console.log(`Subscription not found: ${subscriptionId}`);
         return res.status(404).json({ error: "Subscription not found" });
       }
       
+      console.log(`Found subscription with ID: ${subscriptionId}`);
+      console.log('Using configured Stripe secret key for cancellation.');
+      
       // Cancel at period end in Stripe
+      console.log(`Calling Stripe API to cancel subscription: ${subscription.stripeSubscriptionId}`);
       const updatedSubscription = await stripe.subscriptions.update(subscription.stripeSubscriptionId, {
         cancel_at_period_end: true
       });
+      
+      console.log(`Stripe cancellation successful: ${updatedSubscription.id}`);
       
       // Update local record
       await storage.updateStoreSubscriptionStatus(subscriptionId, {
         cancelAtPeriodEnd: true
       });
+      
+      console.log(`Local database updated for subscription: ${subscriptionId}`);
       
       res.json({
         message: "Subscription will be canceled at the end of the current billing period",
@@ -393,6 +411,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("Error canceling subscription:", error);
+      console.error("Error details:", error.code, error.type, error.param);
       res.status(500).json({ error: "Failed to cancel subscription: " + error.message });
     }
   });
